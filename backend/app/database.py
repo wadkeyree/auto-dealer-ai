@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_model: str = ""
     daily_ai_calls: int = 0
+    marketcheck_api_key: str = ""
+    daily_market_checks: int = 0
     redis_url: str = "redis://localhost:6379/0"
 
 

@@ -19,7 +19,7 @@ for role, uid in roles.items():
     os.environ["SMOKE_"+role.upper()] = str(uid)
 os.environ["SMOKE_DEALER"] = str(dealer)
 env = dict(os.environ, ENVIRONMENT="local", LOCAL_DEMO_TOKEN=secrets.token_urlsafe(32),
-           DAILY_AI_CALLS="0")
+           DAILY_AI_CALLS="0", DAILY_MARKET_CHECKS="0")
 processes = []
 with engine().begin() as db:
     for role, uid in roles.items():
@@ -32,6 +32,8 @@ try:
         (8193, [sys.executable, "-m", "uvicorn", "app.main:app","--port","8193","--log-level","warning"], None),
         (3137, ["node", "node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "3137"], frontend),
     ]
+    if env.get("SMOKE_REVERSE"):
+        services[0] = (8193, [sys.executable, "tests/fixture_server.py"], None)
     env["SMOKE_API"] = "http://127.0.0.1:8193"
     if env.get("SMOKE_URL") == "http://127.0.0.1:3000":
         services = services[:1]

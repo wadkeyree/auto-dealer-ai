@@ -127,3 +127,66 @@ API users should run `alembic upgrade head` before restarting the API.
 The browser check calls NHTSA with the sample Honda VIN. Use SMOKE_REVERSE=1
 for the alternate viewport/theme pass. The harness routes browser API requests
 to its isolated backend so the regular local demo can remain open.
+
+## Market value
+
+Open a vehicle in **Analyze**, enter its VIN and reported title, then choose
+**Price with comparables**. Select your own matches for year, model, trim,
+condition and local market. Enter a distinct listing reference for each vehicle.
+Use either asking prices or dealer-reported sales throughout one comparison.
+No pricing feed is connected. The application does not verify references,
+geography, condition or sale status. Avoid customer details in references.
+
+**Estimate value** checks title, mileage and date. The median appears when
+at least three listings qualify. A wide spread flags a range greater than
+25% of the median. This is a sample statistic with no automatic mileage or
+condition adjustment. **Use median as resale** replaces the description and
+resale in the current evaluation. **Save** in Analyze stores the applied
+listings and estimate with that snapshot. **Review comparables** reopens them.
+Edits to the comparison panel need another estimate and application to replace
+previously applied evidence. Changing VIN, description, title or resale detaches
+the previous evidence. Recheck aging listings before saving a new snapshot.
+
+## Retail predictions and acquisition review · schema 004
+
+Restart the demo to apply migration 004. For standalone services run
+`alembic upgrade head` from backend with the virtual environment active.
+The local demo launcher explicitly disables both paid providers.
+
+1. In Analyze, enter a manual clean-title VIN. Open Market value. A configured
+   buyer or owner can enter mileage and US ZIP and confirm a MarketCheck
+   request. Only the VIN, mileage, ZIP and independent dealer type go to
+   the provider. A successful prediction attaches to the current draft.
+2. Use retail estimate replaces expected resale. You can instead keep your
+   own resale or apply a dealer median and compare it against the prediction.
+   Detach removes the benchmark and leaves the current resale amount intact.
+3. Review deal reports expected and downside profit, available room below
+   the risk-adjusted ceiling, resale gaps and net profit at each benchmark.
+   A negative headroom means the purchase exceeds the ceiling. Missing or
+   stale data, asking prices and wide spreads trigger warnings. No automatic
+   bids or payments are possible.
+4. Save to retain evidence. Predictions are bound to dealership and VIN.
+   After 24 hours, request a new prediction or detach the old one before
+   another save or review. Original snapshots remain unchanged.
+
+### Connected configuration
+
+Use an authorized [MarketCheck Price US Base API](https://docs.marketcheck.com/docs/api/cars/market-insights/marketcheck-price)
+account with permission to store prediction snapshots. Configure
+MARKETCHECK_API_KEY and a positive DAILY_MARKET_CHECKS in the backend environment
+only. Start a connected backend separately from the demo launcher. Enable
+provider-side billing limits before use. The lookup cap counts committed
+attempts per dealership per UTC day, including unsuccessful provider responses.
+It does not cap total account spending across dealerships or cover process
+crashes or database failures. Keep provider URLs out of logs because the
+MarketCheck API uses a query-string key. Do not put keys in frontend files.
+
+AI commentary uses the existing optional OpenAI configuration. Only derived
+flags, outcome text and benchmark categories are included. Financial numbers
+are calculated on the backend. Review still works with both providers off.
+
+### Browser verification
+
+The regular smoke run disables paid integrations. SMOKE_REVERSE=1 additionally
+starts a test-only fixture server that replaces both paid calls with local
+functions. Public VIN and model recall lookups still use NHTSA.

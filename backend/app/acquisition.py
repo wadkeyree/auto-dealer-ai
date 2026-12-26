@@ -4,8 +4,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 
+from app.modules.valuation import Market, value_market
 from app.auth import identity
-from app.database import engine
+from app.database import Settings, engine
+from app.modules.pricing import PriceRequest, get_check, predict
+from fastapi.responses import JSONResponse
 from app.modules.profit import Estimate, Evaluation, Terms, calculate
 
 router = APIRouter(prefix="/api/v1")
@@ -22,10 +25,17 @@ def session(subject: str = Depends(identity)):
 
 @router.get("/dealerships")
 def dealerships(db=Depends(session)):
+    config = Settings()
+    enabled = bool(config.marketcheck_api_key and config.daily_market_checks > 0)
     return db.execute(text("""
-        SELECT id, name, access FROM dealerships JOIN memberships ON id=dealer_id
+        SELECT id, name, access, :enabled AS market_enabled FROM dealerships JOIN memberships ON id=dealer_id
         ORDER BY name
-    """)).mappings().all()
+    """), {"enabled": enabled}).mappings().all()
+
+
+@router.post("/valuation")
+def valuation(data: Market, subject=Depends(identity)):
+    return value_market(data)
 
 
 @router.post("/profit")
@@ -46,6 +56,14 @@ def save(dealer_id: UUID, data: Evaluation, db=Depends(session)):
         ON CONFLICT (dealer_id, vin) DO NOTHING
     """), params)
     result = calculate(data)
+    if data.price_check_id:
+        result["price_check"] = get_check(db, dealer_id, data)
+    if data.market:
+        quote = value_market(data.market)
+        if (data.market.title != data.title or data.market.vehicle != data.description.strip()
+                or quote["median"] != data.resale):
+            raise HTTPException(422, "Market inputs changed. Recheck the comparable prices.")
+        result["valuation"] = quote
     return db.execute(text("""
         INSERT INTO evaluations(dealer_id, vehicle_id, actor, inputs, result)
         SELECT dealer_id, id, current_setting('app.subject'), CAST(:inputs AS jsonb),
@@ -107,3 +125,32 @@ def acquire(dealer_id: UUID, evaluation_id: UUID, db=Depends(session)):
         VALUES(:d,'inventory intake',jsonb_build_object('evaluation',CAST(:e AS uuid)))
     """), params)
     return inventory(dealer_id, db)
+
+
+@router.post("/dealerships/{dealer_id}/price-check")
+def price_check(dealer_id: UUID, request: PriceRequest, db=Depends(session)):
+    config = Settings()
+    if not db.scalar(text("SELECT 1 FROM memberships WHERE dealer_id=:d AND access!='viewer'"),
+                     {"d": dealer_id}):
+        raise HTTPException(403, "Buyer access required")
+    if not config.marketcheck_api_key or config.daily_market_checks <= 0:
+        raise HTTPException(503, "MarketCheck is disabled. Use dealer-entered comparisons.")
+    # Serialize reservations per dealer. Reject concurrent calls instead of queuing charges.
+    params = {"d": dealer_id, **request.model_dump()}
+    if not db.scalar(text("SELECT pg_try_advisory_xact_lock(hashtextextended(CAST(:d AS text), 0))"), params):
+        raise HTTPException(409, "A lookup is already running for this dealership.")
+    used = db.scalar(text("""
+        SELECT count(*) FROM price_checks WHERE dealer_id=:d
+          AND created_at >= date_trunc('day',now(),'UTC')
+    """), params)
+    if used >= config.daily_market_checks:
+        raise HTTPException(429, "Dealership daily lookup limit reached.")
+    price = predict(request, config.marketcheck_api_key)
+    row = db.execute(text("""
+        INSERT INTO price_checks(dealer_id, vin, miles, zip, price)
+        VALUES(:d,:vin,:miles,:zip,:price)
+        RETURNING id, provider, price, miles, zip, created_at
+    """), dict(params, price=price)).mappings().one()
+    if price is None:
+        return JSONResponse(status_code=502, content={"detail": "No usable MarketCheck price. This attempt counts toward the daily limit."})
+    return row

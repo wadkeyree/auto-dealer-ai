@@ -518,3 +518,41 @@ dd {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.valuation aside {
+  align-self: start;
+  min-width: 0;
+}
+.valuation .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.valuation fieldset > .row {
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.valuation summary,
+.valuation h2 {
+  flex-wrap: wrap;
+}
+.valuation input[type="date"] {
+  min-height: 46px;
+}
+.valuation em {
+  text-transform: capitalize;
+}
+.valuation .summary b {
+  font-size: clamp(24px, 3vw, 38px);
+}
+@media (min-width: 821px) {
+  .valuation aside {
+    position: sticky;
+    top: 20px;
+  }
+}
+@media (max-width: 500px) {
+  .valuation .fields {
+    grid-template-columns: 1fr;
+  }
+  .valuation input[type="date"] {
+    appearance: none;
+  }
+}

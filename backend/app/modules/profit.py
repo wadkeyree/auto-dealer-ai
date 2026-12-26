@@ -1,3 +1,5 @@
+from uuid import UUID
+from app.modules.valuation import Market
 from typing import Annotated, Literal
 
 from pydantic import field_validator, BaseModel, ConfigDict, Field, StringConstraints
@@ -83,6 +85,8 @@ def calculate(data: Estimate):
 
 
 class Evaluation(Estimate):
+    price_check_id: UUID | None = None
+    market: Market | None = None
     vin: Vin
     title: Literal["clean", "salvage"]
     description: str = Field(default="", max_length=120)

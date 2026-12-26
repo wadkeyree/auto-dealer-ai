@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 docker compose up -d --wait
 cd backend
-export ENVIRONMENT=local DAILY_AI_CALLS=0
+export ENVIRONMENT=local DAILY_AI_CALLS=0 DAILY_MARKET_CHECKS=0
 export LOCAL_DEMO_TOKEN="$(.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 .venv/bin/alembic upgrade head
 .venv/bin/python -m app.demo

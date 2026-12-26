@@ -58,6 +58,17 @@ def test_isolation():
         first = client.post(url, json=data).json()
         assert first["vehicle_id"] == client.post(url, json=data).json()["vehicle_id"]
         assert len(client.get(url).json()) == 2
+        from datetime import datetime, timezone
+        today = datetime.now(timezone.utc).date().isoformat()
+        market = dict(vehicle="Honda", region="Austin", mileage=50000, title="clean", basis="asking",
+                      listings=[dict(reference=str(i), mileage=50100, title="clean", observed=today,
+                                     price=data["resale"]+i) for i in (-1,0,1)])
+        priced = dict(data, market=market, description="Honda")
+        assert client.post(url, json=dict(priced, resale=123)).status_code == 422
+        assert client.post(url, json=dict(priced, title="salvage")).status_code == 422
+        stored = client.post(url, json=priced).json()
+        assert stored["result"]["valuation"]["median"] == data["resale"]
+        assert stored["inputs"]["market"] == market
         base = url.removesuffix("/evaluations")
         assert client.post(base+"/terms", json={}).status_code == 403
         assert client.post(base+"/inventory/"+first["id"]).status_code == 201

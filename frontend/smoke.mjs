@@ -48,8 +48,14 @@ try {
   await page.getByText("VIN service unavailable").waitFor();
   await click("Decode");
   await page.getByText("J30A4").waitFor();
-  await page.getByText(/model recall campaigns/).click();
-  await page.locator(".specs details details summary").first().click();
+  const campaigns = page.locator(".specs > details > summary");
+  console.log(await campaigns.innerText());
+  await campaigns.click();
+  if ((await campaigns.innerText()) === "Recall service unavailable") {
+    await page.getByText(/Year, make and model matches only/).waitFor();
+  } else {
+    await page.locator(".specs details details summary").first().click();
+  }
   assert.equal(
     await page.locator(".specs a").getAttribute("href"),
     "https://www.nhtsa.gov/recalls",
@@ -104,7 +110,9 @@ try {
   await page.getByLabel("Reported title").selectOption("salvage");
   await page.getByText(/Include structural repairs/).waitFor();
   await page.getByLabel("Reported title").selectOption("clean");
-  const fields = page.locator("input[type=number]");
+  const fields = page.locator(
+    "form.desk:not(.valuation) input[type=number], form.settings:not([hidden] *) input[type=number]",
+  );
   await fields.first().fill("-1");
   assert(!(await fields.first().evaluate((input) => input.checkValidity())));
   for (const [i, x] of [
@@ -114,9 +122,77 @@ try {
   }
   await click("Calculate scenarios");
   await page.locator(".summary b").getByText("$2,400").waitFor();
-  const summary = await page.locator(".summary").innerText();
+  const summary = await page.locator(".summary:visible").innerText();
   for (const x of ["$12,000", "20%", "$10,400"])
     assert(summary.includes(x), summary);
+  await click("Price with comparables");
+  if (reverse) {
+    await page.getByLabel("Odometer (mi)").fill("50000");
+    const zip = page.getByLabel("US ZIP");
+    await zip.fill("12");
+    assert(!(await zip.evaluate((x) => x.checkValidity())));
+    await zip.fill("00000");
+    page.once("dialog", (d) => d.dismiss());
+    await click("Request retail price");
+    page.once("dialog", (d) => d.accept());
+    await click("Request retail price");
+    await page.getByText(/No usable MarketCheck price/).waitFor();
+    await zip.fill("78701");
+    page.once("dialog", (d) => d.accept());
+    await click("Request retail price");
+    await page.getByText(/Retail benchmark attached/).waitFor();
+    await click("Use retail estimate");
+    assert.equal(await fields.nth(1).inputValue(), "13000.00");
+    await click("Market value");
+    page.once("dialog", (d) => d.accept());
+    await click("Request retail price");
+    await page.getByText(/daily lookup limit reached/).waitFor();
+  } else await page.getByText(/No paid lookups enabled/).waitFor();
+  const panel = page.locator(".valuation");
+  const source = panel.getByLabel("Listing reference");
+  await panel.getByLabel("Year, model & trim").fill("Manual Honda");
+  await panel.getByLabel("Market area").fill("Austin");
+  await panel.getByLabel("Subject mileage").fill("50000");
+  await panel.getByLabel("Price type").selectOption("sold");
+  await click("Add listing");
+  await click("Remove comparable 4");
+  for (const [i, price] of [11000, 14600, 17000].entries()) {
+    const row = panel.locator("section[aria-label]").nth(i);
+    await source.nth(i).fill("Stock " + (i === 2 ? 1 : i));
+    await row.getByLabel("Mileage").fill(String(50000 + 100 * i));
+    await row.getByLabel("Price ($)").fill(String(price));
+    await row
+      .getByLabel("Observed on")
+      .fill(new Date().toISOString().slice(0, 10));
+  }
+  await click("Estimate value");
+  await page.getByText(/Use a unique source/).waitFor();
+  await source.nth(2).fill("Stock 2");
+  const lastTitle = panel.getByRole("combobox", { name: "Title" }).last();
+  await lastTitle.selectOption("salvage");
+  await click("Estimate value");
+  await page.getByText(/Insufficient matches/).waitFor();
+  await lastTitle.selectOption("clean");
+  await click("Dashboard");
+  await click("Market value");
+  assert.equal(await source.nth(2).inputValue(), "Stock 2");
+  await click("Estimate value");
+  await panel.getByText("$14,600.00").waitFor();
+  await panel.getByText(/Wide range/).waitFor();
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await click("Use median as resale");
+  await page.getByText(/Dealer sale median/).waitFor();
+  assert.equal(await fields.nth(1).inputValue(), "14600.00");
+  await click("Review deal");
+  await page.getByText("Dealer sold median", { exact: true }).waitFor();
+  if (reverse) {
+    await page.getByText(/above this benchmark/).waitFor();
+    await page.getByText(/Fixture commentary/).waitFor();
+  }
   await page.locator(".advanced summary").press("Enter");
   await page.getByPlaceholder("Dealer-entered schedule").fill("Fixture");
   for (const [i, v] of [5, 1, 1, 10, 25, 100, 100, 365, 50, 20, 30].entries()) {
@@ -124,7 +200,9 @@ try {
   }
   await click(/^Save$/);
   await page.getByText("Evaluation saved").waitFor();
-  assert((await page.locator(".summary").innerText()).includes("$14,265"));
+  assert(
+    (await page.locator(".summary:visible").innerText()).includes("$14,265"),
+  );
   await click("Compare");
   await page.getByRole("checkbox").first().check();
   await page.getByRole("checkbox").last().check();
@@ -213,6 +291,17 @@ try {
     .selectOption(process.env.SMOKE_DEALER);
   await click("Inventory");
   await click("Manual Honda");
+  await click("Review comparables");
+  if (reverse) {
+    await page.getByRole("button", { name: "Use retail estimate" }).waitFor();
+    await click("Detach");
+    await page.getByText(/Benchmark detached/).waitFor();
+  }
+  assert.equal(await source.nth(2).inputValue(), "Stock 2");
+  assert.equal(await panel.getByLabel("Price type").inputValue(), "sold");
+  await click("Analyze");
+  await fields.nth(1).fill("12000");
+  await page.getByText(/Dealer sale median/).waitFor({ state: "hidden" });
   await click("Settings");
   await page.getByLabel("Buyer fee (%)").waitFor();
   assert.equal(await page.getByLabel("Buyer fee (%)").inputValue(), "2.25");

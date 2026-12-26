@@ -125,3 +125,40 @@ Results include break_even, risk_bid, auction_total, transport_total,
 repair_total, holding and financing. VIN responses include specs and recalls.
 Null recalls indicates missing data or an unavailable service. An empty array
 means the model search returned no campaigns.
+
+## Dealer-entered market evidence
+
+Authenticated POST /api/v1/valuation accepts vehicle, region, title, mileage,
+basis (asking or sold) and 1–20 listings. Each listing has a unique reference,
+observed ISO date, title, whole mileage and positive integer price in USD cents.
+The server uses the UTC calendar date. Same-title listings within 20,000 miles
+and aged 0–90 days inclusive qualify. Exclusions correspond to input order.
+For three or more matches the response provides low, median (half cent rounded
+up), high, count, wide_spread and as_of. Otherwise price statistics are null.
+Market area and subject description are dealer-selected labels. A distinct
+reference does not prove that two listings represent different vehicles.
+
+Evaluation saves accept the same optional market object. The API recomputes
+the quote and checks the description, title and median against the evaluation
+before storing inputs.market and result.valuation in the existing JSONB
+snapshot. The calculation endpoint is stateless. Storage uses existing dealer
+permissions and tenancy policies. No migration is required.
+
+## Acquisition advisor and pricing contract · schema 004
+
+GET /api/v1/dealerships includes market_enabled. POST
+/api/v1/dealerships/{id}/price-check takes a VIN, whole odometer miles and a
+five-digit zip string. Buyer or owner required. It returns id, provider,
+price in cents, miles, zip and created_at. The UI limits requests to manual
+clean-title entries. The lookup endpoint itself only receives vehicle inputs.
+Lookup errors include 403 permission, 409 concurrent lookup, 429 daily limit,
+502 unusable provider result and 503 disabled. The table price_checks stores
+dealer, actor and time for each completed attempt. It uses dealer membership
+RLS and append-only runtime permissions.
+
+Pass optional price_check_id to evaluation and review. The server checks
+dealer, VIN, source, title and freshness, then reads the price from PostgreSQL.
+The evaluation result retains price_check. Review returns assessment with
+outcome, net, downside, ceiling, headroom, comparisons and warnings. Comparison
+gap is proposed resale less benchmark. Benchmark profit is benchmark less
+break-even sale. Deterministic checks run regardless of AI status.

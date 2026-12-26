@@ -11,6 +11,8 @@ from sqlalchemy import text
 
 from app.acquisition import session
 from app.auth import identity
+from app.modules.advisor import assess
+from app.modules.pricing import get_check
 from app.database import Settings
 from app.modules.profit import Evaluation, calculate
 from app.modules.providers import SampleAuction, SampleHistory, decode
@@ -93,7 +95,7 @@ def assistant(config, dealer_id, facts):
             headers={"Authorization": "Bearer " + config.openai_api_key},
             json={"model": config.openai_model, "max_completion_tokens": 250, "store": False,
                   "messages": [
-                      {"role": "system", "content": "Give two concise dealer inspection questions based on these risk flags. No numbers, valuations or bidding advice."},
+                      {"role": "system", "content": "Act as a used-vehicle acquisition advisor. Explain the main margin and market risks from these flags in plain language, then suggest two specific verification questions. No numbers, invented facts, valuations or bidding instructions. Keep under 90 words."},
                       {"role": "user", "content": json.dumps(facts)}]}, timeout=12)
         response.raise_for_status()
         body = response.json()
@@ -107,7 +109,10 @@ def review(dealer_id: UUID, data: Evaluation, db=Depends(session)):
     if not db.scalar(text("SELECT 1 FROM memberships WHERE dealer_id=:d AND access!='viewer'"), {"d": dealer_id}):
         raise HTTPException(403, "Buyer access required")
     results = scenarios(data)
-    facts = dict(title=data.title, repairs_missing=results["expected"]["repair_total"] == 0,
+    assessment = assess(data, results, get_check(db, dealer_id, data))
+    facts = dict(outcome=assessment["outcome"], above_benchmark=assessment["above_market"],
+                 evidence=[row["label"] for row in assessment["comparisons"]],
+                 cautions=assessment["warnings"], title=data.title, repairs_missing=results["expected"]["repair_total"] == 0,
                  target_met=results["expected"]["meets_target"],
                  downside_loss=results["conservative"]["profit"] < 0)
     checks = ["Verify title history and local resale comparables."]
@@ -127,4 +132,4 @@ def review(dealer_id: UUID, data: Evaluation, db=Depends(session)):
     state, advice, usage = assistant(config, dealer_id, facts)
     db.execute(text("INSERT INTO activity(dealer_id,event,metadata) VALUES(:d,'review',CAST(:m AS jsonb))"),
                {"d": dealer_id, "m": json.dumps(dict(status=state, model=config.openai_model, usage=usage, facts=facts))})
-    return dict(checks=checks, ai_status=state, questions=advice)
+    return dict(checks=checks, ai_status=state, questions=advice, assessment=assessment)

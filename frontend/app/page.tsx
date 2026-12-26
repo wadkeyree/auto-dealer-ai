@@ -2,6 +2,7 @@
 import { Auth0Provider, useAuth0 } from "@auth0/auth0-react";
 import { useEffect, useState, useCallback } from "react";
 import {
+  ChartNoAxesCombined,
   LayoutDashboard,
   Settings,
   Columns2,
@@ -20,6 +21,8 @@ import {
 } from "lucide-react";
 
 import { Costs, pack, unpack, Specs, Vehicle, Values } from "./tools";
+import { Retail, Findings, Prediction, Review } from "./advisor";
+import { MarketPanel, Market, Quote } from "./market";
 const domain = process.env.NEXT_PUBLIC_AUTH0_DOMAIN;
 const clientId = process.env.NEXT_PUBLIC_AUTH0_CLIENT_ID;
 const audience = process.env.NEXT_PUBLIC_AUTH0_AUDIENCE;
@@ -36,12 +39,16 @@ const labels = {
 type Key = keyof typeof labels;
 const keys = Object.keys(labels) as Key[];
 type Inputs = Record<Key, number> & {
+  price_check_id?: string | null;
+  market?: Market | null;
   vin: string;
   title: string;
   description: string;
   source: string;
 };
 type Result = {
+  price_check?: Prediction;
+  valuation?: Quote;
   risk_bid: number | null;
   break_even: number;
   auction_total: number;
@@ -61,11 +68,16 @@ type Snapshot = {
   result: Result;
   created_at: string;
 };
-type Dealer = { id: string; name: string; access: string };
+type Dealer = {
+  market_enabled: boolean;
+  id: string;
+  name: string;
+  access: string;
+};
 type Lot = Pick<Inputs, "vin" | "purchase" | "resale" | "repairs" | "title"> & {
   label: string;
 };
-type Review = { checks: string[]; ai_status: string; questions: string | null };
+
 type Api = <T>(path: string, data?: object) => Promise<T>;
 const money = (n: number | null) =>
   n === null
@@ -319,7 +331,11 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
     title: "clean",
     source: "manual",
   });
+  const [evidence, attach] = useState<Market>();
+  const [quote, stamp] = useState<Quote>();
+  const [revision, resetPanel] = useState(0);
   const [results, show] = useState<Record<string, Result>>();
+  const [check, link] = useState<Prediction>();
   const [review, report] = useState<Review>();
   const [note, notify] = useState("");
   const [busy, lock] = useState(false);
@@ -361,14 +377,29 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
       .catch((e) => notify(e.message));
   }, [api, path]);
   function update(next: Record<string, string>) {
+    if (
+      next.vin !== draft.vin ||
+      next.title !== draft.title ||
+      next.description !== draft.description ||
+      next.resale !== draft.resale
+    ) {
+      attach(undefined);
+      stamp(undefined);
+    }
     if (next.vin !== draft.vin) identify(undefined);
+    if (next.vin !== draft.vin || next.title !== draft.title) link(undefined);
     set(next);
     show(undefined);
     report(undefined);
     notify("");
     if (tab !== "Vehicle intelligence") view("Analyze");
   }
-  function load(x: Inputs) {
+  function load(
+    { market, price_check_id, ...x }: Inputs,
+    saved?: Quote,
+    prediction?: Prediction,
+  ) {
+    resetPanel((n) => n + 1);
     identify(undefined);
     view("Analyze");
     update({
@@ -376,6 +407,9 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
       ...unpack(x),
       ...Object.fromEntries(keys.map((k) => [k, (x[k] / 100).toFixed(2)])),
     } as unknown as Record<string, string>);
+    attach(market || undefined);
+    stamp(saved);
+    link(prediction);
   }
   async function run(mode: string) {
     lock(true);
@@ -403,6 +437,8 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
       const data = {
         ...draft,
         ...pack(draft),
+        market: evidence,
+        price_check_id: check?.id,
         ...Object.fromEntries(
           keys.map((k) => [k, Math.round(Number(draft[k]) * 100)]),
         ),
@@ -457,6 +493,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
     "Dashboard",
     "Analyze",
     "Vehicle intelligence",
+    "Market value",
     "Sample lots",
     "Saved",
     "Compare",
@@ -468,6 +505,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
     LayoutDashboard,
     Calculator,
     ScanLine,
+    ChartNoAxesCombined,
     CarFront,
     History,
     Columns2,
@@ -480,6 +518,9 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
   if (!ready) return <p role="status">Loading dealer settings…</p>;
   const recent = tab === "Inventory" ? stock : history;
   const newDraft = () => {
+    resetPanel((n) => n + 1);
+    attach(undefined);
+    stamp(undefined);
     identify(undefined);
     update({ ...defaults, title: "clean", source: "manual" });
     view("Analyze");
@@ -515,25 +556,93 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
         ))}
       </nav>
       {(note || busy) && <p role="status">{busy ? "Working…" : note}</p>}
-      {tab === "Assistant" ? (
+      <div hidden={tab !== "Market value"}>
+        <Retail
+          key={draft.vin || "empty"}
+          vin={draft.vin || ""}
+          enabled={dealer.market_enabled}
+          eligible={
+            writable &&
+            draft.source === "manual" &&
+            draft.title === "clean" &&
+            /^[A-HJ-NPR-Z0-9]{17}$/.test(draft.vin || "")
+          }
+          check={check}
+          lock={lock}
+          busy={busy}
+          lookup={async (miles, zip) => {
+            const q = await api<Prediction>(path + "/price-check", {
+              vin: draft.vin,
+              miles,
+              zip,
+            });
+            link(q);
+            report(undefined);
+            notify(
+              "Retail benchmark attached. Review deal to compare your resale.",
+            );
+          }}
+          detach={() => {
+            link(undefined);
+            report(undefined);
+            notify("Benchmark detached. Your resale amount is unchanged.");
+          }}
+          apply={() => {
+            if (check) {
+              update({ ...draft, resale: (check.price / 100).toFixed(2) });
+              notify(
+                "Retail estimate applied. Verify vehicle condition before relying on this price.",
+              );
+            }
+          }}
+        />
+
+        <MarketPanel
+          key={JSON.stringify([
+            revision,
+            draft.vin,
+            draft.description,
+            draft.title,
+          ])}
+          seed={evidence}
+          description={draft.description || ""}
+          title={draft.title}
+          sample={draft.source === "sample"}
+          busy={busy}
+          lock={lock}
+          estimate={(data) => api<Quote>("/valuation", data)}
+          apply={(market, q) => {
+            update({
+              ...draft,
+              description: market.vehicle,
+              resale: (q.median! / 100).toFixed(2),
+            });
+            resetPanel((n) => n + 1);
+            attach(market);
+            stamp(q);
+            notify(
+              writable
+                ? "Median applied. Save this evaluation to keep the supporting listings."
+                : "Median applied for preview only.",
+            );
+          }}
+        />
+      </div>
+      {tab === "Market value" ? null : tab === "Assistant" ? (
         <section>
           <h2>Acquisition assistant</h2>
           {writable ? (
             <>
               <p>
                 Review your current deal for target shortfalls, downside losses
-                and inspection risks. AI questions require a configured
+                and inspection risks. AI commentary requires a configured
                 provider.
               </p>
               <button onClick={() => view("Analyze")}>Open current deal</button>
               {review && (
                 <>
                   <h3>{draft.description || draft.vin}</h3>
-                  {review.checks.map((check) => (
-                    <p key={check}>{check}</p>
-                  ))}
-                  <small>AI · {review.ai_status}</small>
-                  {review.questions}
+                  <Findings review={review} />
                 </>
               )}
               {!review && (
@@ -601,7 +710,9 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
               <button
                 className="item"
                 key={x.id}
-                onClick={() => load(x.inputs)}
+                onClick={() =>
+                  load(x.inputs, x.result.valuation, x.result.price_check)
+                }
               >
                 <span>
                   {x.inputs.description || x.inputs.vin}
@@ -695,7 +806,12 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
           )}
           {recent.map((x) => (
             <div key={x.id}>
-              <button className="item" onClick={() => load(x.inputs)}>
+              <button
+                className="item"
+                onClick={() =>
+                  load(x.inputs, x.result.valuation, x.result.price_check)
+                }
+              >
                 <span>
                   {x.inputs.description || x.inputs.vin}
                   <small>
@@ -872,6 +988,28 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
                 Enter zero for waived costs. Exclude itemized parts and labor
                 from other repairs.
               </p>
+              {check && (
+                <p>
+                  MarketCheck benchmark · {money(check.price)} · ZIP {check.zip}{" "}
+                  · {check.miles.toLocaleString()} mi. Review or detach in
+                  Market value.
+                </p>
+              )}
+              {evidence && quote && (
+                <p>
+                  Dealer {evidence.basis === "sold" ? "sale" : "asking"} median
+                  · {evidence.region} · {quote.count} matches · {quote.as_of}.
+                  Editing the VIN, title, description or resale removes this
+                  evidence.
+                </p>
+              )}
+              <button
+                type="button"
+                className="alt"
+                onClick={() => view("Market value")}
+              >
+                {evidence ? "Review comparables" : "Price with comparables"}
+              </button>
               <details className="advanced">
                 <summary>Fees, repairs &amp; financing</summary>
                 <Costs value={draft} change={update} />
@@ -979,11 +1117,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
             {review && (
               <section>
                 <h2>Acquisition review</h2>
-                {review.checks.map((c) => (
-                  <p key={c}>{c}</p>
-                ))}
-                <small>AI · {review.ai_status}</small>
-                {review.questions}
+                <Findings review={review} />
               </section>
             )}
           </aside>
