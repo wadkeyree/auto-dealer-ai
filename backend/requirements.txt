@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg[binary]
+pydantic-settings
+alembic
+redis
+pytest
+httpx
+PyJWT[crypto]>=2.10,<3
