@@ -9,11 +9,27 @@ type Entry = {
   lines: Lines;
   reverses?: string;
   deal_id?: string;
+  vehicle_id?: string;
   actor?: string;
   posted_at?: string;
 };
 type Books = {
   entries: Entry[];
+  inventory_categories: string[];
+  vehicles: Record<
+    string,
+    {
+      vin: string;
+      acquired: string;
+      paid: number;
+      estimated: number;
+      projected: number;
+      sold?: string;
+      actual?: number;
+      investment?: number;
+      selling?: number;
+    }
+  >;
   today: string;
   directions: Lines;
   settlements: string[];
@@ -30,12 +46,13 @@ function totals(entries: Entry[]) {
       result[k] = (result[k] || 0) + v;
   return result;
 }
-function exportJournal(entries: Entry[]) {
+function exportJournal(entries: Entry[], vehicles: Books["vehicles"]) {
   const rows = [
     [
       "Date UTC",
       "Entry",
       "Deal",
+      "VIN",
       "Reverses",
       "Memo",
       "Account",
@@ -49,6 +66,7 @@ function exportJournal(entries: Entry[]) {
         e.day,
         e.id,
         e.deal_id || "",
+        e.vehicle_id ? vehicles[e.vehicle_id].vin : "",
         e.reverses || "",
         e.memo,
         k,
@@ -138,6 +156,9 @@ export function Accounting({
   const { entries, deals, today, directions, settlements, income, expenses } =
     books;
   const settlement = settlements.includes(category);
+  const inventory = books.inventory_categories.includes(category);
+  const stock = Object.entries(books.vehicles);
+  const vehicle = books.vehicles[sale];
   const deal = deals[sale];
   const invalid = !!(start && end && start > end);
   const period = entries.filter(
@@ -150,9 +171,32 @@ export function Accounting({
   const opening = start
     ? totals(entries.filter((e) => e.day < start)).Cash || 0
     : 0;
-  const flow = period.filter(
-    (e) => !e.reverses && !entries.some((r) => r.reverses === e.id),
+  const asOf = end || today;
+  const balances = totals(entries.filter((e) => e.day <= asOf));
+  const assets = [
+    "Cash",
+    "Vehicle inventory",
+    "Trade inventory",
+    "Sale receipts pending",
+  ];
+  const liabilities = settlements.filter((k) => k !== "Sale receipts pending");
+  const balance = (keys: string[]) =>
+    keys.reduce((n, k) => n + (balances[k] || 0), 0);
+  const earnings = -balance([...income, ...expenses]) || 0;
+  const capital = -balance(["Owner contribution", "Owner draw"]) || 0;
+  const onHand = stock.filter(
+    ([, v]) => v.acquired <= asOf && (!v.sold || v.sold > asOf),
   );
+  const sold = stock.filter(
+    ([, v]) => v.sold && v.sold <= asOf && v.sold >= start,
+  );
+  const paid: Lines = {};
+  for (const e of entries)
+    if (e.day <= asOf && e.vehicle_id)
+      paid[e.vehicle_id] =
+        (paid[e.vehicle_id] || 0) + (e.lines["Vehicle inventory"] || 0);
+  const corrections = new Set(entries.map((e) => e.reverses));
+  const flow = period.filter((e) => !e.reverses && !corrections.has(e.id));
   const incoming = flow.reduce((n, e) => n + Math.max(0, e.lines.Cash || 0), 0);
   const cash = sums.Cash || 0;
   const pair = (k: string, n: number) => (
@@ -168,6 +212,58 @@ export function Accounting({
         Completed sales appear automatically. Record actual receipts and
         payments once per sale. Cash starts at zero. Dates use UTC.
       </p>
+      {!invalid && (
+        <section>
+          <h3>Inventory and vehicle profit</h3>
+          <p>
+            On hand through {asOf} · {onHand.length} vehicles. Paid amounts
+            exclude unpaid costs and trade values.
+          </p>
+          {pair("Paid inventory", balances["Vehicle inventory"] || 0)}
+          {onHand.map(([id, v]) => (
+            <details key={id}>
+              <summary>
+                {v.vin} · {usd(paid[id] || 0)} paid
+              </summary>
+              {pair("Original investment estimate", v.estimated)}
+              {pair("Projected gross profit", v.projected)}
+              {books.inventory_categories.map((k) =>
+                pair(
+                  k,
+                  entries.reduce(
+                    (n, e) =>
+                      e.day <= asOf && e.vehicle_id === id && e.category === k
+                        ? n + e.lines["Vehicle inventory"]
+                        : n,
+                    0,
+                  ),
+                ),
+              )}
+            </details>
+          ))}
+          <p>
+            Completed in period · {sold.length} sales. Gross profit uses
+            verified costs before dealership overhead.
+          </p>
+          {pair(
+            "Realized gross profit",
+            sold.reduce((n, [, v]) => n + v.actual!, 0),
+          )}
+          {sold.map(([id, v]) => (
+            <details key={id}>
+              <summary>
+                {v.vin} · Sold {v.sold} · {usd(v.actual!)}
+              </summary>
+              {pair("Paid before sale", v.paid)}
+              {pair("Verified investment", v.investment!)}
+              {pair("Selling expenses", v.selling!)}
+              {pair("Projected gross profit", v.projected)}
+              {pair("Actual gross profit", v.actual!)}
+              {pair("Difference from projection", v.actual! - v.projected)}
+            </details>
+          ))}
+        </section>
+      )}
       <div className="desk">
         <section>
           <h3>Record cash</h3>
@@ -185,6 +281,7 @@ export function Accounting({
                   category,
                   memo: f.get("memo"),
                   deal_id: settlement ? sale : null,
+                  vehicle_id: inventory ? sale : null,
                   cents: Math.round(Number(f.get("amount")) * 100),
                 },
                 "Recorded. Check the report dates if the entry is hidden.",
@@ -209,7 +306,39 @@ export function Accounting({
                   ))}
                 </select>
               </label>
-              {settlement ? (
+              {inventory ? (
+                <>
+                  <label>
+                    Inventory vehicle
+                    <select
+                      required
+                      value={sale}
+                      onChange={(e) => select(e.target.value)}
+                    >
+                      <option value="">Select an unsold vehicle</option>
+                      {stock
+                        .filter(([, v]) => !v.sold)
+                        .map(([id, v]) => (
+                          <option key={id} value={id}>
+                            {v.vin} · {usd(v.paid)} paid
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <p>
+                    Record only actual payments since intake. Inventory
+                    estimates and work logs do not post cash. Include these
+                    payments in the full investment at sale. Completion locks
+                    them.
+                  </p>
+                  {vehicle && (
+                    <p>
+                      Intake {vehicle.acquired} · Original estimate{" "}
+                      {usd(vehicle.estimated)}
+                    </p>
+                  )}
+                </>
+              ) : settlement ? (
                 <>
                   <label>
                     Completed sale
@@ -247,7 +376,7 @@ export function Accounting({
                   required
                   type="date"
                   defaultValue={today}
-                  min={deal?.day}
+                  min={vehicle?.acquired || deal?.day}
                   max={today}
                 />
               </label>
@@ -324,19 +453,36 @@ export function Accounting({
       </div>
       {!invalid && (
         <section>
+          <details>
+            <summary>Balance sheet · {asOf}</summary>
+            <p>
+              All recorded balances through this date, including entries before
+              the period. Trade inventory requires separate tracking on resale.
+            </p>
+            {assets.map((k) => pair(k, balances[k] || 0))}
+            {pair("Total assets", balance(assets))}
+            {liabilities.map((k) => pair(k, -balances[k] || 0))}
+            {pair("Total liabilities", -balance(liabilities) || 0)}
+            {pair("Net owner contributions", capital)}
+            {pair("Cumulative earnings", earnings)}
+            {pair(
+              "Liabilities and equity",
+              capital + earnings - balance(liabilities),
+            )}
+          </details>
           <div className="row stockbar">
             <h3>Journal</h3>
             <button
               className="alt"
               disabled={!period.length}
-              onClick={() => exportJournal(period)}
+              onClick={() => exportJournal(period, books.vehicles)}
             >
               Export journal CSV
             </button>
           </div>
           {!period.length && <p>No entries in this period.</p>}
           {period.map((e) => {
-            const reversed = entries.some((r) => r.reverses === e.id);
+            const reversed = corrections.has(e.id);
             return (
               <details key={e.id}>
                 <summary>
@@ -347,32 +493,37 @@ export function Accounting({
                 {e.actor && (
                   <p>
                     {e.actor} · {e.posted_at}{" "}
-                    {e.deal_id && deals[e.deal_id].vin}
+                    {e.vehicle_id
+                      ? books.vehicles[e.vehicle_id].vin
+                      : e.deal_id && deals[e.deal_id].vin}
                   </p>
                 )}
                 {Object.entries(e.lines).map(([k, v]) =>
                   pair((v > 0 ? "Debit · " : "Credit · ") + k, Math.abs(v)),
                 )}
-                {e.actor && !e.reverses && !reversed && (
-                  <button
-                    disabled={busy}
-                    className="alt"
-                    onClick={() => {
-                      if (
-                        confirm(
-                          "Reverse this entry on its original date? Both records will remain visible.",
+                {e.actor &&
+                  !e.reverses &&
+                  !reversed &&
+                  !(e.vehicle_id && books.vehicles[e.vehicle_id].sold) && (
+                    <button
+                      disabled={busy}
+                      className="alt"
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Reverse this entry on its original date? Both records will remain visible.",
+                          )
                         )
-                      )
-                        void save(
-                          path + "/" + e.id + "/reverse",
-                          {},
-                          "Entry reversed.",
-                        );
-                    }}
-                  >
-                    Reverse entry
-                  </button>
-                )}
+                          void save(
+                            path + "/" + e.id + "/reverse",
+                            {},
+                            "Entry reversed.",
+                          );
+                      }}
+                    >
+                      Reverse entry
+                    </button>
+                  )}
               </details>
             );
           })}

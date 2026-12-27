@@ -21,7 +21,16 @@ export async function accountingChecks(page) {
   await click("Accounting");
   await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await check("Net income", "$4,000.00");
-  await area.locator("summary").first().click();
+  await check("Paid inventory", "$0.00");
+  await area.locator("summary").filter({ hasText: "Sold" }).click();
+  await check("Paid before sale", "$1,000.00");
+  await check("Actual gross profit", "$4,000.00");
+  await area.locator("summary").filter({ hasText: "Balance sheet" }).click();
+  await check("Total assets", "$26,987.50");
+  await check("Liabilities and equity", "$26,987.50");
+  await check("Deal costs due", "$14,900.00");
+  await area.locator("summary").filter({ hasText: "Completed sale" }).click();
+  await check("Credit · Vehicle inventory", "$1,000.00");
   await check("Debit · Sale receipts pending", "$22,187.50");
   await label("Cash category").selectOption("Sale receipts pending");
   await label("Completed sale").selectOption({ index: 1 });
@@ -95,11 +104,56 @@ export async function accountingChecks(page) {
     await check("Closing cash", "$" + balance + ".00");
   }
   await check("Net income", "$3,996.00");
-  await check("Cash out", "$308.00");
+  await check("Cash out", "$1,308.00");
   assert(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
   console.log("Accounting checks passed");
+}
+
+export async function inventoryChecks(page) {
+  await page.getByRole("button", { name: "Accounting", exact: true }).click();
+  const area = page.locator(".books");
+  const label = (name) => area.getByLabel(name);
+  const check = async (k, v) =>
+    area
+      .locator(".pair")
+      .filter({ has: page.getByText(k, { exact: true }) })
+      .getByText(v, { exact: true })
+      .waitFor();
+  await check("Paid inventory", "$0.00");
+  for (const [category, value, total] of [
+    ["Owner contribution", "1000", null],
+    ["Inventory purchase", "800", "$800.00"],
+    ["Inventory repairs", "150", "$950.00"],
+    ["Inventory fees", "50", "$1,000.00"],
+  ]) {
+    await label("Cash category").selectOption(category);
+    if (total) {
+      await label("Inventory vehicle").selectOption({ index: 1 });
+      await label("Posting date").fill("2000-01-01");
+      assert(
+        await label("Posting date").evaluate((n) => n.validity.rangeUnderflow),
+      );
+      await label("Posting date").fill(
+        await label("Posting date").getAttribute("max"),
+      );
+    }
+    await label("Cash amount").fill(value);
+    await label("Reference or memo").fill(category + " fixture");
+    await area
+      .getByRole("button", { name: total ? "Post payment" : "Post receipt" })
+      .click();
+    if (total) await check("Paid inventory", total);
+    else await check("Closing cash", "$1,000.00");
+  }
+  await check("Closing cash", "$0.00");
+  await check("Total expenses", "$0.00");
+  await area.locator("summary").filter({ hasText: "$1,000.00 paid" }).click();
+  await check("Inventory repairs", "$150.00");
+  await check("Inventory fees", "$50.00");
+  await check("Inventory purchase", "$800.00");
+  console.log("Inventory payment checks passed");
 }

@@ -70,14 +70,34 @@ def test_sale(unit):
         db.execute(text("INSERT INTO memberships VALUES(:d,:s,'buyer')"),dict(d=dealer,s=who))
     assert act(second,"complete").status_code==403
     app.dependency_overrides[identity]=original
+    books=base+"/accounting"
+    report=c.get(books).json()
+    asset=report["vehicles"][vehicle]
+    assert asset["paid"]==0 and asset["estimated"]==1080000
+    cost=dict(id=str(uuid4()),day=asset["acquired"],category="Inventory purchase",
+              vehicle_id=vehicle,cents=1000000,memo="Purchase")
+    for invalid in (dict(vehicle_id=str(uuid4())),dict(day="2000-01-01"),dict(deal_id=str(uuid4()))):
+        assert c.post(books,json=dict(cost,**invalid)).status_code==409
+    assert c.post(books,json=cost).json()["entries"][0]["lines"]=={
+        "Cash":-1000000,"Vehicle inventory":1000000}
+    extra=dict(cost,id=str(uuid4()),category="Inventory repairs",cents=550001)
+    assert c.post(books,json=extra).status_code==200
+    assert act(second,"complete").status_code==409
+    assert c.post(books+"/"+extra["id"]+"/reverse").status_code==200
     assert act(second,"complete").status_code==200
+    assert c.post(books+"/"+cost["id"]+"/reverse").status_code==409
+    assert c.post(books,json=dict(cost,id=str(uuid4()))).status_code==409
     assert act(second,"cancel").status_code==409
     assert c.get(base+"/inventory").json()==[]
     assert c.get(base+"/crm").json()["leads"][0]["stage"]=="Won"
     assert c.post(sales,json=data).status_code==409
     books=base+"/accounting"
     report=c.get(books).json()
-    sale,=report["entries"]
+    sale=next(e for e in report["entries"] if e["category"]=="Completed sale")
+    assert report["vehicles"][vehicle]["actual"]==400000
+    assert report["deals"][sale["id"]]["remaining"]["Deal costs due"]==590000
+    assert sum(e["lines"].get("Vehicle inventory",0) for e in report["entries"])==0
+    assert all(sum(e["lines"].values())==0 for e in report["entries"])
     assert sum(sale["lines"].values())==0
     assert -sum(sale["lines"].get(k,0) for k in report["income"]+report["expenses"])==400000
     payment=dict(id=str(uuid4()),category="Sale receipts pending",day=sale["day"],

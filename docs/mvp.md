@@ -281,3 +281,14 @@ deal_id for settlements. A dealer lock serializes balance checks. POST
 Reversals remain visible and cancel the original from gross cash flows.
 The browser calculates period totals from the full journal. Suitable for
 small dealerships. No opening balance import, period locks or bank sync.
+
+## Inventory assets · schema 010
+
+Accounting POST requires vehicle_id for inventory payments and excludes
+deal_id for these categories. GET returns manual vehicles keyed by ID,
+with acquisition date, paid total, original estimates and completed sale
+results. Owner accounting reads and writes share the sales completion
+lock. A sale cannot complete below the net paid inventory cost. Payments
+debit Vehicle inventory and credit Cash. Completion credits that inventory,
+debits the full vehicle cost and leaves only unpaid investment plus selling
+costs due. Historical orders without inventory payments retain their totals.

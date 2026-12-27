@@ -477,7 +477,9 @@ export function Sales({
                   <p>
                     Defaults come from the inventory projection. Replace them
                     with final verified amounts including all acquisition,
-                    repair, holding and other expenses.
+                    repair, holding and other expenses. Include inventory
+                    payments already recorded in Accounting. Completion locks
+                    those payments.
                   </p>
                   <div className="fields">
                     <Amount

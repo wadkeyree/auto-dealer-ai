@@ -11,7 +11,7 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import NameObject, TextStringObject
 from sqlalchemy import text
 
-from app import crm
+from app import books, crm
 from app.modules.inventory import list_stock
 from app.modules.profit import Cents
 
@@ -153,6 +153,10 @@ def transition(deal_id:UUID,change:Change,context=Depends(crm.writer)):
         if unit["stage"]!="Ready for sale":
             raise HTTPException(409,"Complete vehicle sign-off before reserving or selling.")
         if target=="Completed":
+            paid = books.assets(db, d)[str(row.vehicle_id)]["paid"]
+            if paid > row.snapshot["order"]["investment"]:
+                raise HTTPException(409, "Inventory payments exceed verified investment. "
+                                    "Review Accounting or recreate the order with the full cost.")
             version=db.scalar(text("SELECT version FROM leads WHERE dealer_id=:d AND id=:l"),
                               dict(d=d,l=row.lead_id))
             crm.update(row.lead_id,crm.Move(version=version,kind="stage",stage="Won",

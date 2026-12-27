@@ -360,11 +360,29 @@ journal. Verify the finalized costs in Sales before completing an order.
   corresponding payable for tax, government fees and trade payoff. These
   entries settle balances without changing profit again.
 - Use overhead categories for unrelated expenses. Owner contributions and
-  draws affect recorded cash only. To correct a manual entry, expand the
+  draws affect cash and equity. To correct a manual entry, expand the
   journal row and reverse it, then post the replacement.
 - Filter by inclusive UTC dates and export the displayed journal as CSV.
   Cash starts at zero and reflects only recorded movements.
 
 This is an internal sales and cash journal. It does not reconcile a bank
-feed, track unsold inventory costs or clear trade inventory on resale.
+feed or clear trade inventory on resale.
 Keep external records for these items. No money moves or filings occur.
+
+## Inventory assets and vehicle profit · migration 010
+
+1. In **Accounting → Record cash**, choose **Inventory purchase**,
+   **Inventory repairs** or **Inventory fees**, select the VIN and enter
+   the amount actually paid. Use a UTC date from intake through today.
+   Sample vehicles are excluded. Work logs and estimates never create
+   payments automatically.
+2. Expand a VIN under **Inventory and vehicle profit** to review paid
+   costs against the original projection. Reverse any errors before sale.
+3. In **Sales**, enter the full verified investment, including payments
+   already recorded. Completion locks those payments, removes the paid
+   asset and reduces **Deal costs due** by the same amount. Settle only
+   the remainder. Completed sales show gross profit before general overhead.
+4. The balance sheet and inventory use **Through date**. The profit
+   comparison, cash flow and journal use both dates. This internal
+   balance sheet covers recorded accounts. Unpaid pre-sale costs, opening
+   balances and bank reconciliation require separate tracking.

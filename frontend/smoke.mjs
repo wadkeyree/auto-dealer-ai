@@ -1,4 +1,4 @@
-import { accountingChecks } from "./accounting-smoke.mjs";
+import { accountingChecks, inventoryChecks } from "./accounting-smoke.mjs";
 import { salesChecks } from "./sales-smoke.mjs";
 import { crmChecks } from "./crm-smoke.mjs";
 import { studioChecks } from "./studio-smoke.mjs";
@@ -542,6 +542,7 @@ try {
   );
   for (const [i, v] of settings.entries())
     assert.equal(await fields.nth(i).inputValue(), v);
+  await inventoryChecks(page);
   await salesChecks(page);
   await accountingChecks(page);
   assert.deepEqual(errors, []);
