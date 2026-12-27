@@ -33,6 +33,10 @@ try {
   await page.getByText(/Save a manual evaluation/).waitFor();
   await click("Inventory");
   await page.getByText(/Record an acquired/).waitFor();
+  await click("Import from acquisition");
+  await page.getByText(/No eligible deals/).waitFor();
+  await click("Go to analyzer");
+  await page.getByPlaceholder("17-character VIN").waitFor();
   await click("Vehicle intelligence");
   await page.getByPlaceholder("17-character VIN").fill("1HGCM82633A004352");
   await page.route(
@@ -217,6 +221,77 @@ try {
   page.once("dialog", (d) => d.accept());
   await click("Record acquisition");
   await page.getByText("Added to inventory").waitFor();
+  await page.getByLabel("Search inventory").fill("not-a-vin");
+  await page.getByText("No matching vehicles.").waitFor();
+  await page.getByLabel("Search inventory").fill("1HGCM");
+  await page.getByLabel("Inventory stage").selectOption("Needs inspection");
+  await click("Manage vehicle");
+  const signOff = page.getByRole("button", { name: "Mark ready for sale" });
+  assert(await signOff.isDisabled());
+  const inspect = async (outcome, notes) => {
+    await click(/^Inspection$/);
+    await page.getByLabel("Inspector or shop").fill("Fixture shop");
+    await page.getByLabel("Inspection result").selectOption(outcome);
+    await page.getByLabel("Findings").fill(notes);
+  };
+  await inspect("attention", "Bumper damage");
+  const attachment = page.getByLabel(/Inspection report/);
+  await attachment.setInputFiles({
+    name: "invalid.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("wrong"),
+  });
+  await click("Record inspection");
+  await page.getByText(/Attach a PDF/).waitFor();
+  const pdf = Buffer.from("%PDF-1.4\n%%EOF");
+  await attachment.setInputFiles({
+    name: "shop.pdf",
+    mimeType: "application/pdf",
+    buffer: pdf,
+  });
+  await click("Record inspection");
+  await page.getByText("Bumper damage").waitFor();
+  const file = page.waitForEvent("download");
+  await click("Download report #1");
+  const { readFile } = await import("node:fs/promises");
+  assert.deepEqual(await readFile(await (await file).path()), pdf);
+  await click(/^Repair order$/);
+  await page.getByLabel("Work description").fill("Replace bumper");
+  await page.getByLabel("Estimated cost ($)").fill("950");
+  await click("Create repair order");
+  const revised = page.locator(".workshop .summary b");
+  await revised.getByText("$255.00").waitFor();
+  await page.getByLabel("Actual cost ($)").fill("600");
+  await click("Complete repair #2");
+  await page.getByText(/Repair completed #2/).waitFor();
+  assert(await signOff.isDisabled());
+  await click(/^Expense$/);
+  await page.getByLabel("Expense description").fill("Additional detailing");
+  await page.getByLabel("Additional cost ($)").fill("25");
+  await click("Record expense");
+  await revised.getByText("$310.00").waitFor();
+  await inspect("pass", "Work verified");
+  await click("Record inspection");
+  await page.getByText("Work verified").waitFor();
+  page.once("dialog", (d) => d.dismiss());
+  await signOff.click();
+  page.once("dialog", (d) => d.accept());
+  await signOff.click();
+  await revised.getByText("$580.00").waitFor();
+  assert(
+    await page
+      .getByRole("button", { name: "Repair order", exact: true })
+      .isDisabled(),
+  );
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await click("Refresh");
+  await page.getByText("Inventory refreshed").waitFor();
+  await click("All inventory");
+  await page.getByLabel("Inventory stage").selectOption("Ready for sale");
   await click("Manual Honda");
   await fields.nth(1).fill("100");
   await click("Calculate scenarios");
@@ -270,12 +345,95 @@ try {
   await page
     .getByText("Browser " + process.env.SMOKE_DEALER + " / WORKSPACE")
     .waitFor();
+  await click("Inventory");
+  await click("Add vehicle");
+  await click("Cancel");
+  await click("Add vehicle");
+  await page.getByLabel("Vehicle VIN").fill("5yj3e1ea7kf317000");
+  await page.getByLabel("Vehicle description").fill("Owned Tesla");
+  await page.getByLabel("Title type").selectOption("salvage");
+  await page.getByLabel("Acquisition date").fill("2025-01-02");
+  for (const [field, value] of [
+    ["Purchase price ($)", "9000"],
+    ["Expected resale ($)", "13000"],
+    ["Other acquisition costs ($)", "500"],
+    ["Repair allowance ($)", "800"],
+  ]) {
+    await page.getByLabel(field, { exact: true }).fill(value);
+  }
+  page.once("dialog", (d) => d.dismiss());
+  await click("Save to inventory");
+  page.once("dialog", (d) => d.accept());
+  await click("Save to inventory");
+  await page.getByText("Vehicle added to inventory").waitFor();
+  await click("Manage vehicle");
+  await revised.getByText("$2,700.00").waitFor();
+  await click("All inventory");
+  await click("Owned Tesla");
+  await vin.fill("1HGCM82633A004352");
+  await page.getByPlaceholder("Enter or decode").fill("Imported sedan");
+  await click(/^Save$/);
+  await page.getByText("Evaluation saved").waitFor();
+  await click("Inventory");
+  await click("Import from acquisition");
+  page.once("dialog", (d) => d.accept());
+  await click("Imported sedan");
+  await page.getByText("Vehicle added to inventory").waitFor();
+  assert.equal(await page.locator(".stockrow").count(), 2);
+  page.once("dialog", (d) => d.dismiss());
+  await click("Load demo inventory");
+  page.once("dialog", (d) => d.accept());
+  await click("Load demo inventory");
+  await page.getByText(/Demo inventory loaded/).waitFor();
+  assert.equal(await page.locator(".stockrow").count(), 4);
+  await page.getByLabel("Inventory stage").selectOption("In repair");
+  await click("Manage vehicle");
+  await page
+    .getByText(/Replace bumper and headlamp/)
+    .first()
+    .waitFor();
+  await click("All inventory");
+  await click("My inventory");
+  assert.equal(await page.locator(".stockrow").count(), 2);
+  await click("Demo inventory");
+  assert.equal(await page.locator(".stockrow").count(), 4);
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await click("Dashboard");
+  assert.equal(await page.locator(".metrics b").first().innerText(), "2");
   for (const role of ["BUYER", "VIEWER"]) {
     await page
       .getByLabel("Dealership", { exact: true })
       .selectOption(process.env["SMOKE_" + role]);
     await click("Settings");
     await page.getByText(/Only owners/).waitFor();
+    await click("Inventory");
+    await page.getByRole("button", { name: "Manage vehicle" }).waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Add vehicle" }).count(),
+      role === "BUYER" ? 1 : 0,
+    );
+    assert.equal(
+      await page.getByRole("button", { name: "Load demo inventory" }).count(),
+      0,
+    );
+    await click("Manage vehicle");
+    if (role === "BUYER") {
+      await inspect("attention", "Buyer inspection");
+      await click("Record inspection");
+      await page.getByText("Buyer inspection").waitFor();
+    } else {
+      await page.getByText("Read-only membership").waitFor();
+      assert.equal(
+        await page.getByRole("button", { name: "Record inspection" }).count(),
+        0,
+      );
+      assert.equal(await signOff.count(), 0);
+      assert.equal(await page.getByText("Buyer inspection").count(), 0);
+    }
     await click("Analyze");
     if (role === "VIEWER")
       await page.getByText("Read-only membership").waitFor();
@@ -290,6 +448,13 @@ try {
     .getByLabel("Dealership", { exact: true })
     .selectOption(process.env.SMOKE_DEALER);
   await click("Inventory");
+  await click("Manage vehicle");
+  await revised.getByText("$580.00").waitFor();
+  page.once("dialog", (d) => d.accept());
+  await click("Reopen vehicle");
+  await revised.getByText("$310.00").waitFor();
+  assert(await signOff.isDisabled());
+  await click("All inventory");
   await click("Manual Honda");
   await click("Review comparables");
   if (reverse) {

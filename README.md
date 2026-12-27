@@ -121,7 +121,7 @@ API users should run `alembic upgrade head` before restarting the API.
 5. Review a deal in Analyze and revisit it in **Assistant**. Save snapshots
    and use **Compare** to select two or three of the latest 50. Older
    snapshots show a dash for unavailable fields. Only manual evaluations
-   can be recorded as acquired. This creates a permanent inventory record
+   can be imported from Saved. This creates a permanent inventory record
    linked to the estimate. It does not place a bid, pay or post a ledger entry.
 
 The browser check calls NHTSA with the sample Honda VIN. Use SMOKE_REVERSE=1
@@ -190,3 +190,47 @@ are calculated on the backend. Review still works with both providers off.
 The regular smoke run disables paid integrations. SMOKE_REVERSE=1 additionally
 starts a test-only fixture server that replaces both paid calls with local
 functions. Public VIN and model recall lookups still use NHTSA.
+
+## Inventory, inspections and repairs · migration 005
+
+Restart the demo with `./scripts/demo.sh` to migrate. For standalone use,
+run `alembic upgrade head` from backend before restarting FastAPI.
+
+Start in **Inventory**. Owners and buyers can choose **Add vehicle** to
+record an existing vehicle and its original acquisition date, or **Import
+from acquisition** to select a saved manual deal. The import list excludes
+vehicles already in stock and includes eligible snapshots beyond the latest
+50. Direct entry saves a snapshot with zero selling costs and target profit.
+Dates are recorded in UTC. Both paths require confirmation.
+
+The local demo owner can choose **Load demo inventory** once to create four
+simulated vehicles at different workflow stages. Use **Demo inventory** to
+return to those vehicles and **My inventory** for real stock. Sample records
+persist in the same local dealership, are labeled in Saved and excluded from
+the real dashboard vehicle count. Loading again through the API skips existing
+sample VINs and preserves their work history.
+
+1. In Inventory search by VIN or
+   description, filter by stage, then choose **Manage vehicle**. The vehicle
+   name opens the original analysis. Days in stock count full elapsed days
+   since intake, not the evaluation date.
+2. Record inspection findings, inspector and outcome. Optionally attach one
+   PDF per inspection (5 MiB maximum). Reports are stored in PostgreSQL and
+   downloaded separately by dealership members. Use trusted test documents
+   only. Format markers and size are checked, but files are not malware
+   scanned. Add scanning and a retention policy before customer deployment.
+3. Add repair orders with estimates. Enter actual costs to complete each
+   order. Record expenses only for additional costs outside the original
+   assumptions and the repair orders. Entries are permanent. Refresh to
+   resolve a concurrent edit and review changes before resubmitting.
+4. Record a passing inspection after the final repair, then confirm **Mark
+   ready for sale**. Reopening requires a fresh inspection. This is an
+   internal workflow status. It does not certify mechanical safety, title
+   eligibility or regulatory compliance.
+
+Before sign-off, revised investment replaces the original repair allowance
+with the larger of that allowance or completed repairs plus open estimates.
+At sign-off it replaces the allowance with completed repair costs alone.
+Additional expenses increase investment in either stage. The original sale,
+selling costs, financing and holding assumptions remain unchanged. Revised
+profit is a projection. This module does not post accounting journal entries.

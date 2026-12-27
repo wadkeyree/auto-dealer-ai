@@ -20,6 +20,7 @@ import {
   Check,
 } from "lucide-react";
 
+import { Inventory, StockInfo } from "./inventory";
 import { Costs, pack, unpack, Specs, Vehicle, Values } from "./tools";
 import { Retail, Findings, Prediction, Review } from "./advisor";
 import { MarketPanel, Market, Quote } from "./market";
@@ -69,6 +70,7 @@ type Snapshot = {
   created_at: string;
 };
 type Dealer = {
+  demo_enabled: boolean;
   market_enabled: boolean;
   id: string;
   name: string;
@@ -196,6 +198,8 @@ function Workspace({
         },
         body: JSON.stringify(data),
       });
+      if (r.ok && r.headers.get("content-type")?.startsWith("application/pdf"))
+        return r.blob();
       const body = await r.json();
       if (!r.ok)
         throw Error(
@@ -343,7 +347,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
   const [vehicle, identify] = useState<Vehicle>();
   const [editing, edit] = useState<Values>({});
   const [defaults, configure] = useState<Values>({});
-  const [stock, inventory] = useState<Snapshot[]>([]);
+  const [stock, inventory] = useState<(Snapshot & StockInfo)[]>([]);
   const [selected, choose] = useState<string[]>([]);
   const [startupError, failStartup] = useState("");
   const [ready, loaded] = useState(false);
@@ -351,7 +355,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
   const manual = history.filter((x) => x.inputs.source === "manual");
   const writable = dealer.access !== "viewer";
   useEffect(() => {
-    api<Snapshot[]>(path + "/inventory")
+    api<(Snapshot & StockInfo)[]>(path + "/inventory")
       .then(inventory)
       .catch((e) => notify(e.message));
     api<Values>(path + "/terms")
@@ -480,7 +484,9 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
       return;
     lock(true);
     try {
-      inventory(await api<Snapshot[]>(path + "/inventory/" + x.id, {}));
+      inventory(
+        await api<(Snapshot & StockInfo)[]>(path + "/inventory/" + x.id, {}),
+      );
       view("Inventory");
       notify("Added to inventory");
     } catch (e) {
@@ -516,7 +522,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
   const standalone = tab === "Vehicle intelligence";
   if (startupError) return <section role="alert">{startupError}</section>;
   if (!ready) return <p role="status">Loading dealer settings…</p>;
-  const recent = tab === "Inventory" ? stock : history;
+  const recent = history;
   const newDraft = () => {
     resetPanel((n) => n + 1);
     attach(undefined);
@@ -683,7 +689,10 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
         <>
           <div className="metrics">
             {[
-              ["Vehicles in stock", stock.length],
+              [
+                "Vehicles in stock",
+                stock.filter((x) => x.inputs.source !== "sample").length,
+              ],
               ["Manual evaluations", manual.length],
               ["At target", manual.filter((x) => x.result.meets_target).length],
               [
@@ -792,18 +801,26 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
             </div>
           )}
         </section>
-      ) : tab === "Saved" || tab === "Inventory" ? (
+      ) : tab === "Inventory" ? (
+        <Inventory
+          stock={stock}
+          canDemo={dealer.demo_enabled}
+          analyze={() => view("Analyze")}
+          sync={async () =>
+            setHistory(await api<Snapshot[]>(path + "/evaluations"))
+          }
+          replace={inventory}
+          path={path + "/inventory"}
+          api={api}
+          writable={writable}
+          busy={busy}
+          lock={lock}
+          open={(x) => load(x.inputs, x.result.valuation, x.result.price_check)}
+        />
+      ) : tab === "Saved" ? (
         <section>
-          <h2>
-            {tab === "Inventory" ? "Acquired vehicles" : "Recent evaluations"}
-          </h2>
-          {!recent.length && (
-            <p>
-              {tab === "Inventory"
-                ? "Record an acquired vehicle from a saved manual evaluation."
-                : "No saved evaluations yet."}
-            </p>
-          )}
+          <h2>Recent evaluations</h2>
+          {!recent.length && <p>No saved evaluations yet.</p>}
           {recent.map((x) => (
             <div key={x.id}>
               <button

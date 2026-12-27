@@ -1,4 +1,5 @@
 """Run from backend after building frontend. Requires ports 8193 and 3137."""
+import json
 import os
 import secrets
 import subprocess
@@ -11,6 +12,7 @@ import httpx
 from sqlalchemy import text
 
 from app.database import engine
+from app.modules.profit import Evaluation, calculate
 
 frontend = Path(__file__).resolve().parents[2] / "frontend"
 dealer = uuid4()
@@ -25,6 +27,20 @@ with engine().begin() as db:
     for role, uid in roles.items():
         db.execute(text("INSERT INTO dealerships VALUES (:d,:name)"), {"d":uid,"name":"Fixture "+role})
         db.execute(text("INSERT INTO memberships VALUES (:d,'local:demo',:role)"), {"d":uid,"role":role})
+        unit = Evaluation(vin="1HGCM82633A004352", title="clean", purchase=300000,
+                          resale=500000, repairs=50000, other=0, target_profit=50000,
+                          auction_fees=0, selling=0, transport=0, description="Staff fixture")
+        db.execute(text("""
+            WITH vehicle AS (
+              INSERT INTO vehicles(dealer_id,vin) VALUES(:d,:vin) RETURNING id
+            ), saved AS (
+              INSERT INTO evaluations(dealer_id,vehicle_id,actor,inputs,result)
+              SELECT :d,id,'test',CAST(:inputs AS jsonb),CAST(:result AS jsonb) FROM vehicle
+              RETURNING vehicle_id,id
+            )
+            INSERT INTO inventory(dealer_id,vehicle_id,evaluation_id)
+            SELECT :d,vehicle_id,id FROM saved
+        """),dict(d=uid,vin=unit.vin,inputs=unit.model_dump_json(),result=json.dumps(calculate(unit))))
     db.execute(text("INSERT INTO dealerships VALUES (:d,'Browser fixture')"), {"d":dealer})
     db.execute(text("INSERT INTO memberships VALUES (:d,'local:demo','owner')"), {"d":dealer})
 try:

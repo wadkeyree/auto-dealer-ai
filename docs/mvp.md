@@ -162,3 +162,39 @@ The evaluation result retains price_check. Review returns assessment with
 outcome, net, downside, ceiling, headroom, comparisons and warnings. Comparison
 gap is proposed resale less benchmark. Benchmark profit is benchmark less
 break-even sale. Deterministic checks run regardless of AI status.
+
+## Inventory work history · schema 005
+
+GET /api/v1/dealerships/{id}/inventory now includes vehicle_id, stage,
+age_days, events, open_orders, repair_budget, repair_spend, outstanding,
+projected_repairs, expenses, revised_investment and revised_profit. The
+original inputs and result remain the acquisition snapshot.
+
+Under /api/v1/dealerships/{id}/inventory/{vehicle_id}, POST /work appends a
+typed event for an owner or buyer. Send revision equal to the current event
+count. Stale or conflicting writes return 409. A composite primary key
+prevents concurrent writers from recording the same next revision.
+
+| kind | Additional fields |
+| --- | --- |
+| inspection | inspector, note, outcome (pass or attention), optional base64 report |
+| repair | note, estimate in cents |
+| complete | order (opening revision), actual in cents |
+| expense | note, positive amount in cents |
+| ready or reopen | None |
+
+GET /reports/{revision} returns an attachment for dealership members. The
+report bytes are excluded from event lists. All writes also append an activity
+entry with actor, vehicle and revision in the same transaction.
+
+## Inventory intake extensions · schema 005
+
+Under /api/v1/dealerships/{dealer_id}/inventory, POST to the collection
+accepts vin, description, title, acquired (UTC calendar date), purchase,
+resale and optional other and repairs in cents. Snapshot and intake share
+one transaction. Duplicate stock returns 409 without another snapshot.
+GET /importable returns eligible manual evaluations for the dealership.
+POST /{evaluation_id} acquires the chosen snapshot at the current time.
+POST /demo/load seeds only missing simulated stock for the local demo owner.
+The dealership list exposes demo_enabled. All inventory responses include
+both sources. Clients must separate sample records from real inventory totals.

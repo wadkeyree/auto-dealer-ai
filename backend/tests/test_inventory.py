@@ -1,0 +1,131 @@
+import base64
+import os
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+from app.auth import identity
+from app.database import engine
+from app.main import app
+
+pytestmark = pytest.mark.skipif(not os.getenv("TEST_POSTGRES"), reason="requires local migrations")
+
+
+@pytest.fixture
+def unit(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "local")
+    owner = str(uuid4())
+    app.dependency_overrides[identity] = lambda: owner
+    client = TestClient(app)
+    dealer = client.post("/api/v1/dealerships", json={"name":"Workshop fixture"}).json()["id"]
+    base = "/api/v1/dealerships/"+dealer
+    try:
+        inputs = dict(vin="1HGCM82633A004352", title="clean", purchase=1000000,
+                      auction_fees=0, transport=0, repairs=80000, other=0, selling=0,
+                      resale=1200000, target_profit=100000)
+        saved = client.post(base+"/evaluations",json=inputs).json()
+        assert client.post(base+"/inventory/"+saved["id"]).status_code == 201
+        yield client, base+"/inventory/"+saved["vehicle_id"], dealer
+    finally:
+        app.dependency_overrides.clear()
+        with engine().begin() as db:
+            for table in ("activity","evaluations","vehicles","memberships","dealerships"):
+                key = "id" if table=="dealerships" else "dealer_id"
+                db.execute(text(f"DELETE FROM {table} WHERE {key}=:d"), {"d":dealer})
+
+
+def test_workflow(unit):
+    client, path, _ = unit
+    def post(revision, kind, code=201, **kwargs):
+        r = client.post(path+"/work",json=dict(revision=revision,kind=kind,**kwargs))
+        assert r.status_code == code, r.text
+        return r.json()
+    passed = dict(note="Checked",inspector="Shop",outcome="pass")
+    post(0,"ready",409)
+    post(0,"inspection",**passed)
+    item = post(1,"repair",estimate=90000,note="Replace bumper")
+    assert item["stage"]=="In repair" and item["revised_profit"]==110000
+    post(1,"expense",409,note="Stale",amount=100)
+    post(2,"complete",409,order=1,actual=0)
+    post(2,"inspection",**passed)
+    post(3,"ready",409)
+    item = post(3,"complete",order=2,actual=60000)
+    assert item["stage"]=="Needs inspection" and item["revised_profit"]==120000
+    post(4,"complete",409,order=2,actual=1)
+    post(4,"ready",409)
+    post(4,"inspection",**passed)
+    item = post(5,"ready")
+    assert item["revised_profit"]==140000 and item["repair_spend"]==60000
+    post(6,"repair",409,note="Paint",estimate=10000)
+    item = post(6,"expense",note="Wash",amount=2000)
+    assert item["stage"]=="Ready for sale" and item["revised_profit"]==138000
+    assert item["result"]["profit"]==120000
+    assert post(7,"reopen")["stage"]=="Needs inspection"
+
+
+def test_report_and_access(unit):
+    client,path,dealer=unit
+    pdf = b"%PDF-1.4\n%%EOF"
+    data = dict(kind="inspection",revision=0,note="Dent",inspector="Shop",outcome="attention")
+    for report in ["invalid!", "YWJj"]:
+        assert client.post(path+"/work",json=dict(data,report=report)).status_code==422
+    assert client.post(path+"/work",json=dict(data,report=base64.b64encode(pdf).decode())).status_code==201
+    url = path+"/reports/1"
+    assert client.get(url).content==pdf
+    viewer=str(uuid4())
+    app.dependency_overrides[identity]=lambda:viewer
+    assert client.get(url).status_code==404
+    with engine().begin() as db:
+        db.execute(text("INSERT INTO memberships VALUES (:d,:who,'viewer')"), {"d":dealer,"who":viewer})
+    assert client.get(url).content==pdf
+    assert client.post(path+"/work",json=dict(data,revision=1)).status_code==403
+
+
+def test_direct_entry_and_imports(unit):
+    from datetime import datetime, timezone, timedelta
+    client,path,dealer=unit
+    inventory=path.rsplit("/",1)[0]
+    evaluations=inventory.removesuffix("/inventory")+"/evaluations"
+    today=datetime.now(timezone.utc).date()
+    data=dict(vin="5yj3e1ea7kf317000",description="Tesla",title="salvage",
+              acquired=str(today-timedelta(days=7)),purchase=900000,resale=1300000,
+              other=50000,repairs=80000)
+    for invalid in [dict(acquired=str(today+timedelta(days=1))),dict(vin="I"*17),
+                    dict(purchase=-1),dict(description=" ")]:
+        assert client.post(inventory,json=data|invalid).status_code==422
+    response=client.post(inventory,json=data)
+    assert response.status_code==201,response.text
+    item=next(x for x in response.json() if x["inputs"]["description"]=="Tesla")
+    assert item["age_days"]==7 and item["revised_profit"]==270000
+    assert client.post(inventory,json=data).status_code==409
+    assert len(client.get(evaluations).json())==2
+    assert client.get(inventory+"/importable").json()==[]
+    inputs=dict(item["inputs"],vin="1FTFW1ET5EFA00001")
+    client.post(evaluations,json=dict(inputs,source="sample"))
+    saved=client.post(evaluations,json=inputs).json()
+    assert [x["id"] for x in client.get(inventory+"/importable").json()]==[saved["id"]]
+    assert client.post(inventory+"/"+saved["id"]).status_code==201
+    assert client.get(inventory+"/importable").json()==[]
+    viewer=str(uuid4())
+    with engine().begin() as db:
+        db.execute(text("INSERT INTO memberships VALUES (:d,:who,'viewer')"), {"d":dealer,"who":viewer})
+    app.dependency_overrides[identity]=lambda:viewer
+    assert client.post(inventory,json=data).status_code==403
+
+
+def test_demo_loader(unit,monkeypatch):
+    client,path,dealer=unit
+    url=path.rsplit("/",1)[0]+"/demo/load"
+    assert client.post(url).status_code==403
+    with engine().begin() as db:
+        db.execute(text("INSERT INTO memberships VALUES (:d,'local:demo','owner')"), {"d":dealer})
+    app.dependency_overrides[identity]=lambda:"local:demo"
+    first=client.post(url)
+    assert first.status_code==200,first.text
+    sample=[x for x in first.json() if x["inputs"]["source"]=="sample"]
+    assert len(sample)==4
+    assert {x["stage"] for x in sample}=={"In repair","Ready for sale","Needs inspection","Awaiting sign-off"}
+    assert {x["id"] for x in client.post(url).json()}=={x["id"] for x in first.json()}
+    assert len(client.get(url.removesuffix("/demo/load")).json())==5

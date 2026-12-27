@@ -1,4 +1,7 @@
 import json
+from datetime import datetime, timedelta, timezone
+from app.modules.intake import Intake, SAMPLES
+from app.modules.inventory import Inspection, Repair, Completion, Transition
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,7 +11,8 @@ from app.modules.valuation import Market, value_market
 from app.auth import identity
 from app.database import Settings, engine
 from app.modules.pricing import PriceRequest, get_check, predict
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from app.modules.inventory import Action, list_stock, record
 from app.modules.profit import Estimate, Evaluation, Terms, calculate
 
 router = APIRouter(prefix="/api/v1")
@@ -28,9 +32,10 @@ def dealerships(db=Depends(session)):
     config = Settings()
     enabled = bool(config.marketcheck_api_key and config.daily_market_checks > 0)
     return db.execute(text("""
-        SELECT id, name, access, :enabled AS market_enabled FROM dealerships JOIN memberships ON id=dealer_id
+        SELECT id, name, access, :enabled AS market_enabled,
+          (:local AND subject='local:demo' AND access='owner') AS demo_enabled FROM dealerships JOIN memberships ON id=dealer_id
         ORDER BY name
-    """), {"enabled": enabled}).mappings().all()
+    """), {"enabled": enabled, "local": config.environment == "local"}).mappings().all()
 
 
 @router.post("/valuation")
@@ -102,28 +107,102 @@ def save_terms(dealer_id: UUID, data: Terms, db=Depends(session)):
 
 @router.get("/dealerships/{dealer_id}/inventory")
 def inventory(dealer_id: UUID, db=Depends(session)):
-    return db.execute(text("""
-        SELECT e.*, i.acquired_at FROM inventory i JOIN evaluations e ON e.id=i.evaluation_id
-        WHERE i.dealer_id=:d ORDER BY i.acquired_at DESC
-    """), {"d": dealer_id}).mappings().all()
+    return list_stock(db, dealer_id)
 
 
-@router.post("/dealerships/{dealer_id}/inventory/{evaluation_id}", status_code=201)
-def acquire(dealer_id: UUID, evaluation_id: UUID, db=Depends(session)):
-    params = {"d": dealer_id, "e": evaluation_id}
+@router.post("/dealerships/{dealer_id}/inventory/{vehicle_id}/work", status_code=201)
+def add_work(dealer_id: UUID, vehicle_id: UUID, action: Action, db=Depends(session)):
+    return record(db, dealer_id, vehicle_id, action)
+
+
+@router.get("/dealerships/{dealer_id}/inventory/{vehicle_id}/reports/{revision}")
+def report_file(dealer_id: UUID, vehicle_id: UUID, revision: int, db=Depends(session)):
+    report = db.scalar(text("""
+        SELECT report FROM vehicle_work WHERE dealer_id=:d AND vehicle_id=:v AND revision=:r
+    """), {"d": dealer_id, "v": vehicle_id, "r": revision})
+    if report is None:
+        raise HTTPException(404, "Inspection report unavailable")
+    return Response(content=report, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="inspection-{revision}.pdf"',
+        "X-Content-Type-Options":"nosniff", "Cache-Control":"private, no-store"})
+
+
+def add_snapshot(db, dealer_id, evaluation_id, acquired_at=None, sample=False):
+    params = {"d": dealer_id, "e": evaluation_id, "at": acquired_at,
+              "source": "sample" if sample else "manual"}
     if not db.scalar(text("SELECT 1 FROM memberships WHERE dealer_id=:d AND access!='viewer'"), params):
         raise HTTPException(403, "Buyer access required")
-    if not db.scalar(text("""
-        INSERT INTO inventory(dealer_id, vehicle_id, evaluation_id)
-        SELECT dealer_id,vehicle_id,id FROM evaluations
-        WHERE dealer_id=:d AND id=:e AND inputs->>'source'='manual'
+    added = db.scalar(text("""
+        INSERT INTO inventory(dealer_id, vehicle_id, evaluation_id, acquired_at)
+        SELECT dealer_id,vehicle_id,id,COALESCE(CAST(:at AS timestamptz),now()) FROM evaluations
+        WHERE dealer_id=:d AND id=:e AND inputs->>'source'=:source
         ON CONFLICT DO NOTHING RETURNING vehicle_id
-    """), params):
-        raise HTTPException(409, "Select a manual evaluation for a vehicle outside inventory.")
+    """), params)
+    if not added:
+        raise HTTPException(409, "Vehicle already in stock or evaluation unavailable.")
     db.execute(text("""
         INSERT INTO activity(dealer_id,event,metadata)
         VALUES(:d,'inventory intake',jsonb_build_object('evaluation',CAST(:e AS uuid)))
     """), params)
+    return added
+
+
+@router.get("/dealerships/{dealer_id}/inventory/importable")
+def candidates(dealer_id: UUID, db=Depends(session)):
+    return db.execute(text("""
+        SELECT e.id, e.inputs->>'vin' AS vin, e.inputs->>'description' AS description,
+               e.inputs->>'title' AS title, (e.inputs->>'purchase')::bigint AS purchase, e.created_at
+        FROM evaluations e WHERE e.dealer_id=:d AND e.inputs->>'source'='manual'
+        AND NOT EXISTS (SELECT FROM inventory i WHERE i.dealer_id=e.dealer_id AND i.vehicle_id=e.vehicle_id)
+        ORDER BY e.created_at DESC
+    """), {"d":dealer_id}).mappings().all()
+
+
+@router.post("/dealerships/{dealer_id}/inventory", status_code=201)
+def direct(dealer_id: UUID, data: Intake, db=Depends(session)):
+    snapshot = save(dealer_id, data.evaluation(), db)
+    now = datetime.now(timezone.utc)
+    acquired_at = now if data.acquired == now.date() else datetime.combine(
+        data.acquired, datetime.min.time(), tzinfo=timezone.utc)
+    add_snapshot(db, dealer_id, snapshot["id"], acquired_at)
+    return inventory(dealer_id, db)
+
+
+@router.post("/dealerships/{dealer_id}/inventory/demo/load")
+def load_demo(dealer_id: UUID, db=Depends(session)):
+    if Settings().environment != "local" or not db.scalar(text("""
+        SELECT 1 FROM memberships WHERE dealer_id=:d AND subject='local:demo' AND access='owner'
+    """), {"d":dealer_id}):
+        raise HTTPException(403, "Local demo owner only")
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:d AS text), 5))"), {"d":dealer_id})
+    for index, (vin, name, title, price, resale, budget, age) in enumerate(SAMPLES):
+        if db.scalar(text("SELECT 1 FROM vehicles WHERE dealer_id=:d AND vin=:vin"),
+                     {"d":dealer_id,"vin":vin}):
+            continue
+        snapshot = save(dealer_id, Evaluation(vin=vin, description=name, title=title,
+            source="sample", purchase=price*100, resale=resale*100, repairs=budget*100,
+            auction_fees=35000, transport=25000, other=0, selling=15000, target_profit=120000), db)
+        vehicle = add_snapshot(db, dealer_id, snapshot["id"],
+                               datetime.now(timezone.utc)-timedelta(days=age), sample=True)
+        if index == 1:
+            record(db, dealer_id, vehicle, Inspection(kind="inspection", revision=0, inspector="Demo shop",
+                   outcome="attention", note="Front body damage. Verify structural condition."))
+            record(db, dealer_id, vehicle, Repair(kind="repair", revision=1, estimate=315000,
+                   note="Replace bumper and headlamp assembly"))
+        if index >= 2:
+            record(db, dealer_id, vehicle, Repair(kind="repair", revision=0, estimate=75000,
+                   note="Tires and alignment"))
+            record(db, dealer_id, vehicle, Completion(kind="complete", revision=1, order=1, actual=72500))
+            record(db, dealer_id, vehicle, Inspection(kind="inspection", revision=2, inspector="Demo shop",
+                   outcome="pass", note="Simulated final inspection passed."))
+        if index == 3:
+            record(db, dealer_id, vehicle, Transition(kind="ready", revision=3))
+    return inventory(dealer_id, db)
+
+
+@router.post("/dealerships/{dealer_id}/inventory/{evaluation_id}", status_code=201)
+def acquire(dealer_id: UUID, evaluation_id: UUID, db=Depends(session)):
+    add_snapshot(db, dealer_id, evaluation_id)
     return inventory(dealer_id, db)
 
 

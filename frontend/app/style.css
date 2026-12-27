@@ -556,3 +556,91 @@ dd {
     appearance: none;
   }
 }
+.stockrow {
+  padding-bottom: 16px;
+}
+.stockrow .row,
+.stockbar,
+.workshop .row,
+.workshop form {
+  flex-wrap: wrap;
+}
+.stockrow .row {
+  justify-content: space-between;
+}
+.stockbar {
+  margin-bottom: 18px;
+}
+.workshop > div,
+.workshop aside {
+  min-width: 0;
+}
+.workshop label {
+  margin: 12px 0;
+}
+.workshop textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 90px;
+  padding: 12px;
+  margin-top: 6px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  resize: vertical;
+}
+.workshop input[type="file"] {
+  font-size: 13px;
+  max-width: 100%;
+}
+.worklog {
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
+}
+.worklog p {
+  white-space: pre-wrap;
+}
+.workshop .summary b {
+  font-size: clamp(24px, 3vw, 36px);
+}
+@media (max-width: 540px) {
+  .workshop .fields {
+    grid-template-columns: 1fr;
+  }
+  .workshop .row button {
+    font-size: 13px;
+  }
+  .stockrow .row {
+    gap: 6px;
+  }
+}
+.intake .row {
+  flex-wrap: wrap;
+}
+.intake .fields {
+  margin-bottom: 16px;
+}
+.intake small + h2 {
+  margin-top: 8px;
+}
+.intake .icon {
+  margin-top: 8px;
+}
+.intake input[type="date"] {
+  min-height: 46px;
+}
+@media (max-width: 540px) {
+  .intake .row button {
+    width: 100%;
+  }
+  .intake .fields {
+    grid-template-columns: 1fr;
+  }
+  .intake input[type="date"] {
+    appearance: none;
+  }
+}
