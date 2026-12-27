@@ -81,7 +81,7 @@ def save(dealer_id: UUID, data: Evaluation, db=Depends(session)):
 @router.get("/dealerships/{dealer_id}/evaluations")
 def recent(dealer_id: UUID, db=Depends(session)):
     return db.execute(text("""
-        SELECT * FROM evaluations WHERE dealer_id=:dealer ORDER BY created_at DESC LIMIT 50
+        SELECT e.*,EXISTS(SELECT FROM inventory i WHERE i.dealer_id=e.dealer_id AND i.vehicle_id=e.vehicle_id) AS acquired FROM evaluations e WHERE dealer_id=:dealer ORDER BY created_at DESC LIMIT 50
     """), {"dealer": dealer_id}).mappings().all()
 
 

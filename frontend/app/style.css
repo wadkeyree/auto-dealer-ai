@@ -787,3 +787,71 @@ dd {
     font-size: 13px;
   }
 }
+.sales .desk > *,
+.sales .fields > * {
+  min-width: 0;
+}
+.sales label {
+  margin: 12px 0;
+}
+.sales .row,
+.sales h2 {
+  flex-wrap: wrap;
+}
+.sales section {
+  overflow-wrap: anywhere;
+}
+.sales textarea {
+  width: 100%;
+  display: block;
+  min-height: 100px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font: inherit;
+  padding: 12px;
+  border-radius: 9px;
+}
+.sales .terms {
+  white-space: pre-wrap;
+}
+@media (max-width: 540px) {
+  .sales .fields {
+    grid-template-columns: 1fr;
+  }
+}
+@media print {
+  body:has(.printorder)
+    :is(
+      header,
+      nav,
+      .heading,
+      .stockbar,
+      button,
+      main > :not(.sales),
+      .sales > p,
+      .sales section:not(.printorder),
+      .sales .settings
+    ) {
+    display: none !important;
+  }
+  body:has(.printorder) :is(main, .sales, .desk, .printorder) {
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    display: block;
+    border: 0;
+    box-shadow: none;
+  }
+  body:has(.printorder) * {
+    color: black !important;
+    background: white !important;
+  }
+  .printorder .pair {
+    padding: 5px 0;
+    break-inside: avoid;
+  }
+  .printorder {
+    font-size: 12px;
+  }
+}

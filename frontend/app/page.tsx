@@ -2,6 +2,7 @@
 import { Auth0Provider, useAuth0 } from "@auth0/auth0-react";
 import { useEffect, useState, useCallback } from "react";
 import {
+  FileText,
   ChartNoAxesCombined,
   LayoutDashboard,
   Settings,
@@ -20,6 +21,7 @@ import {
   Check,
 } from "lucide-react";
 
+import { Sales } from "./sales";
 import { CRM } from "./crm";
 import { Inventory, StockInfo } from "./inventory";
 import { Costs, pack, unpack, Specs, Vehicle, Values } from "./tools";
@@ -65,6 +67,7 @@ type Result = {
   meets_target: boolean;
 };
 type Snapshot = {
+  acquired?: boolean;
   id: string;
   inputs: Inputs;
   result: Result;
@@ -511,6 +514,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
     "Compare",
     "Inventory",
     "CRM",
+    "Sales",
     "Assistant",
     "Settings",
   ];
@@ -524,6 +528,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
     Columns2,
     Warehouse,
     Users,
+    FileText,
     Sparkles,
     Settings,
   ];
@@ -642,7 +647,21 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
           }}
         />
       </div>
-      {tab === "CRM" ? (
+      {tab === "Sales" ? (
+        <Sales
+          path={path}
+          stock={stock}
+          access={dealer.access}
+          api={api}
+          busy={busy}
+          lock={lock}
+          navigate={view}
+          reload={async () => {
+            inventory(await api<(Snapshot & StockInfo)[]>(path + "/inventory"));
+            setHistory(await api<Snapshot[]>(path + "/evaluations"));
+          }}
+        />
+      ) : tab === "CRM" ? (
         <CRM
           api={api}
           path={path + "/crm"}
@@ -858,6 +877,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
               {tab === "Saved" &&
                 writable &&
                 x.inputs.source === "manual" &&
+                !x.acquired &&
                 !stock.some((y) => y.inputs.vin === x.inputs.vin) && (
                   <button
                     className="alt"

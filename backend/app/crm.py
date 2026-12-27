@@ -124,6 +124,7 @@ def check_vehicle(db,dealer,vehicle):
     if vehicle and not db.scalar(text("""
         SELECT 1 FROM inventory i JOIN evaluations e ON e.id=i.evaluation_id
         WHERE i.dealer_id=:d AND i.vehicle_id=:v AND e.inputs->>'source'='manual'
+        AND NOT EXISTS (SELECT FROM deals WHERE dealer_id=:d AND vehicle_id=:v AND status='Completed')
     """),{"d":dealer,"v":vehicle}):
         raise HTTPException(422,"Choose an owned vehicle from this dealership.")
 
@@ -186,6 +187,10 @@ def update(lead_id: UUID, data: Action, context=Depends(writer)):
         raise HTTPException(404,"Lead unavailable")
     if lead.version!=data.version:
         raise HTTPException(409,"Lead changed. Refresh the pipeline.")
+    if not isinstance(data,(Note,Resolve)) and db.scalar(text("""
+        SELECT 1 FROM deals WHERE dealer_id=:d AND lead_id=:id AND status='Completed'
+    """),params):
+        raise HTTPException(409,"Completed sale. Create a new lead for further opportunities.")
     stage,vehicle=lead.stage,lead.vehicle_id
     entry=data.model_dump(exclude={"version"},mode="json")
     if not isinstance(data,Note):

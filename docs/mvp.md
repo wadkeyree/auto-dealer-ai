@@ -243,3 +243,28 @@ a dealership. Calendar entries require a future offset-aware instant. Open
 visits and test drives cannot overlap for the same customer or vehicle.
 Complete and cancel target the opening event ID. Lead changes serialize
 within each dealership so concurrent schedulers check committed work.
+
+## Sales and buyer orders · schema 008
+
+Under /api/v1/dealerships/{dealer_id}/sales, GET returns dealership orders
+and template availability. POST /preview calculates without recording a deal.
+POST to the collection saves a draft snapshot. POST /{deal_id}/status takes
+action (reserve, cancel, complete) and confirmed=true. GET /{deal_id}/title-form
+returns a partially populated attachment if the local template is available.
+Members can read, owners and buyers may create, reserve and cancel, and only
+owners may complete. The database prevents conflicting reservations and sales
+on a vehicle or lead. Work changes require releasing a reservation first.
+
+Money is integer USD cents and the rate is in basis points. Months zero means
+cash. Tax is 6.25% of max(0, price minus eligible allowance), rounded half up.
+Total before credits adds tax, processing fee and government fees to price.
+Net equity is allowance minus payoff. Balance subtracts net equity and down
+payment from total. Fixed payment uses monthly APR/12 amortization, with a
+separate zero-interest case. Gross profit uses sale price plus documentation
+fee and trade valuation less allowance, final investment and selling costs.
+The original projection stays frozen. Draft totals are immutable. Revisions
+are made by replacing an open order with a new draft.
+
+Completion is an internal record of a verified external transaction. It
+does not handle money, signatures, trade vehicle intake, tax remittance,
+formal lending disclosures or ledger entries. The selected lead is marked Won.

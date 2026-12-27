@@ -31,7 +31,7 @@ def unit(monkeypatch):
     finally:
         app.dependency_overrides.clear()
         with engine().begin() as db:
-            for table in ("activity","evaluations","vehicles","memberships","dealerships"):
+            for table in ("activity","customers","evaluations","vehicles","memberships","dealerships"):
                 key = "id" if table=="dealerships" else "dealer_id"
                 db.execute(text(f"DELETE FROM {table} WHERE {key}=:d"), {"d":dealer})
 

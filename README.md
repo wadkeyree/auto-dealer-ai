@@ -302,3 +302,47 @@ No calendar sync or outbound reminders run. Do not store sensitive identity,
 credit or bank information in notes. Each dealer's pipeline currently loads
 in full. Add pagination and validate retention and access policies before
 large-scale deployment.
+
+## Sales and buyer orders · migration 008
+
+For an existing installation, run
+`backend/.venv/bin/python -m pip install -r backend/requirements.txt`
+and restart `./scripts/demo.sh`. Standalone API installations need
+`alembic upgrade head` from backend.
+
+1. Add a manual inventory vehicle and a CRM lead for that vehicle, or a lead
+   without a selected vehicle. Simulated stock is excluded.
+2. Choose **Sales → New deal**. Enter price, separately stated document
+   processing and government fees, down payment, and optional trade and loan
+   details. Confirm final investment and selling costs. Check all values.
+3. **Calculate order** previews a cash balance or estimated financing payment.
+   **Save buyer order** records a snapshot. To revise terms, cancel the order
+   and create a replacement. Print the buyer-facing review copy from a saved
+   order. Dealer cost and margin sections are hidden in print.
+4. Owners and buyers may reserve a signed-off vehicle or cancel an open order.
+   Cancel the reservation before adding new inspection work. Resolve open
+   tasks on the lead. Only an owner may complete a sale. Verify payment,
+   financing, costs, required disclosures and paperwork separately first.
+5. Completion removes the vehicle from active inventory, marks the selected
+   lead Won and cancels competing drafts for that vehicle or lead. Completed
+   snapshots remain in Sales. Enter a received trade as a separate inventory
+   vehicle. No funds, title filings, lender applications or accounting entries
+   are transmitted. Review other leads for the vehicle separately.
+
+The estimate covers standard Texas retail dealer sales. It applies 6.25% to
+the nonnegative difference between sales price and an eligible trade allowance.
+Only use this field for a qualifying trade transferred directly to the seller
+in the same transaction. Separately stated processing and government fees are
+entered outside the tax base. There is no automatic fee schedule. Special
+tax cases, exemptions, rebates, leases, penalties and separate add-ons need
+independent review. See the Texas Comptroller's
+[dealer sales guide](https://comptroller.texas.gov/taxes/publications/96-254/mv-sales.php),
+[trade-in rules](https://comptroller.texas.gov/taxes/publications/96-254/trade-ins.php)
+and [consideration definitions](https://comptroller.texas.gov/taxes/publications/96-254/glossary.php).
+
+Optional local template: place a trusted blank fillable Form-130-U.pdf at
+the repository root before starting the backend. The original stays local.
+The download prepopulates VIN, buyer name and contact data, trade description
+and selected tax fields. Verify the current edition, field alignment and all
+amounts. No signatures are added. The buyer order and PDF are partial drafts
+for professional review, not final contracts or filing-ready documents.

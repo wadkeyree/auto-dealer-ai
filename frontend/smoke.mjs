@@ -1,3 +1,4 @@
+import { salesChecks } from "./sales-smoke.mjs";
 import { crmChecks } from "./crm-smoke.mjs";
 import { studioChecks } from "./studio-smoke.mjs";
 import { chromium } from "playwright";
@@ -35,6 +36,9 @@ try {
   await page.getByText(/Save a manual evaluation/).waitFor();
   await click("Inventory");
   await page.getByText(/Record an acquired/).waitFor();
+  await click(/^Sales$/);
+  await click("New deal");
+  await click("Open inventory");
   await click("Import from acquisition");
   await page.getByText(/No eligible deals/).waitFor();
   await click("Go to analyzer");
@@ -418,6 +422,17 @@ try {
       await page.getByRole("button", { name: "New lead" }).count(),
       role === "BUYER" ? 1 : 0,
     );
+    await click(/^Sales$/);
+    await page.getByText("No matching deals.").waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "New deal" }).count(),
+      role === "BUYER" ? 1 : 0,
+    );
+    if (role === "BUYER") {
+      await click("New deal");
+      await page.getByLabel("Sale vehicle").selectOption({ index: 1 });
+      await click("Open CRM");
+    }
     await click("Settings");
     await page.getByText(/Only owners/).waitFor();
     await click("Inventory");
@@ -522,6 +537,7 @@ try {
   );
   for (const [i, v] of settings.entries())
     assert.equal(await fields.nth(i).inputValue(), v);
+  await salesChecks(page);
   assert.deepEqual(errors, []);
   await click("Sign out");
   await page.getByLabel("Demo token").waitFor();

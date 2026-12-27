@@ -86,13 +86,15 @@ def summarize(vehicle):
 def list_stock(db, dealer_id, vehicle_id=None):
     rows = db.execute(text("""
         SELECT e.*, i.acquired_at,
+          EXISTS(SELECT FROM deals WHERE dealer_id=i.dealer_id AND vehicle_id=i.vehicle_id AND status='Reserved') AS reserved,
           floor(extract(epoch from (now()-i.acquired_at))/86400)::int AS age_days,
           COALESCE((SELECT jsonb_agg(w.entry || jsonb_build_object(
             'revision',w.revision,'recorded_at',w.recorded_at,'attached',w.report IS NOT NULL)
             ORDER BY w.revision) FROM vehicle_work w
             WHERE w.dealer_id=i.dealer_id AND w.vehicle_id=i.vehicle_id),'[]'::jsonb) AS events
         FROM inventory i JOIN evaluations e ON e.id=i.evaluation_id
-        WHERE i.dealer_id=:d AND (CAST(:v AS uuid) IS NULL OR i.vehicle_id=:v)
+        WHERE NOT EXISTS (SELECT FROM deals WHERE dealer_id=i.dealer_id
+        AND vehicle_id=i.vehicle_id AND status='Completed') AND i.dealer_id=:d AND (CAST(:v AS uuid) IS NULL OR i.vehicle_id=:v)
         ORDER BY i.acquired_at DESC
     """), {"d":dealer_id,"v":vehicle_id}).mappings()
     return [summarize(row) for row in rows]
@@ -102,7 +104,10 @@ def record(db, dealer_id: UUID, vehicle_id: UUID, action: Action):
     params = {"d":dealer_id,"v":vehicle_id}
     if not db.scalar(text("SELECT 1 FROM memberships WHERE dealer_id=:d AND access!='viewer'"), params):
         raise HTTPException(403, "Buyer access required")
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:v AS text),8))"),params)
     vehicles = list_stock(db, dealer_id, vehicle_id)
+    if vehicles and vehicles[0]["reserved"]:
+        raise HTTPException(409,"Cancel the reservation before changing vehicle work.")
     if not vehicles:
         raise HTTPException(404, "Unknown inventory vehicle")
     item = vehicles[0]

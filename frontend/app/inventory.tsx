@@ -24,6 +24,7 @@ type Work = {
 type Stage =
   "Needs inspection" | "In repair" | "Awaiting sign-off" | "Ready for sale";
 export type StockInfo = {
+  reserved: boolean;
   vehicle_id: string;
   stage: Stage;
   age_days: number;
@@ -190,6 +191,7 @@ export function Inventory<T extends Vehicle>({
   const cents = (form: FormData, k: string) =>
     Math.round(Number(form.get(k)) * 100);
   const ready = current?.stage === "Ready for sale";
+  writable = writable && !current?.reserved;
   const status = note && <p role="status">{note}</p>;
   const reload = (
     <button
@@ -312,7 +314,7 @@ export function Inventory<T extends Vehicle>({
                 </span>
               </button>
               <div className="row">
-                <em>{v.stage}</em>
+                <em>{v.reserved ? "Reserved" : v.stage}</em>
                 <button
                   disabled={busy}
                   onClick={() => {
@@ -365,7 +367,7 @@ export function Inventory<T extends Vehicle>({
           <button disabled={busy} onClick={() => displayStudio(true)}>
             Documents, photos &amp; listing
           </button>
-          <em>{v.stage}</em>
+          <em>{v.reserved ? "Reserved" : v.stage}</em>
         </div>
         <h2>
           {v.inputs.description || v.inputs.vin}
