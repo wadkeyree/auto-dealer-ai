@@ -36,3 +36,6 @@ app.include_router(crm, dependencies=[Depends(throttle)])
 
 from app.sales import router as sales
 app.include_router(sales, dependencies=[Depends(throttle)])
+
+from app.books import router as books
+app.include_router(books, dependencies=[Depends(throttle)])

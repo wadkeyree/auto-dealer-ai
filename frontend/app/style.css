@@ -855,3 +855,22 @@ dd {
     font-size: 12px;
   }
 }
+.books .desk > *,
+.books fieldset,
+.books label {
+  min-width: 0;
+}
+.books input,
+.books select {
+  width: 100%;
+  min-width: 0;
+}
+.books {
+  overflow-wrap: anywhere;
+}
+.books summary {
+  cursor: pointer;
+}
+.books .pair {
+  gap: 12px;
+}

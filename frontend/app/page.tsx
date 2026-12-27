@@ -21,6 +21,8 @@ import {
   Check,
 } from "lucide-react";
 
+import { Accounting } from "./accounting";
+import { BookOpen } from "lucide-react";
 import { Sales } from "./sales";
 import { CRM } from "./crm";
 import { Inventory, StockInfo } from "./inventory";
@@ -515,6 +517,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
     "Inventory",
     "CRM",
     "Sales",
+    ...(dealer.access === "owner" ? ["Accounting"] : []),
     "Assistant",
     "Settings",
   ];
@@ -529,6 +532,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
     Warehouse,
     Users,
     FileText,
+    ...(dealer.access === "owner" ? [BookOpen] : []),
     Sparkles,
     Settings,
   ];
@@ -647,7 +651,14 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
           }}
         />
       </div>
-      {tab === "Sales" ? (
+      {tab === "Accounting" && dealer.access === "owner" ? (
+        <Accounting
+          api={api}
+          path={path + "/accounting"}
+          busy={busy}
+          lock={lock}
+        />
+      ) : tab === "Sales" ? (
         <Sales
           path={path}
           stock={stock}

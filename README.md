@@ -346,3 +346,25 @@ The download prepopulates VIN, buyer name and contact data, trade description
 and selected tax fields. Verify the current edition, field alignment and all
 amounts. No signatures are added. The buyer order and PDF are partial drafts
 for professional review, not final contracts or filing-ready documents.
+
+## Accounting · migration 009
+
+Restart the local stack with `./scripts/demo.sh`. Select an owner dealership
+and open **Accounting**. Existing and new completed sales appear once in the
+journal. Verify the finalized costs in Sales before completing an order.
+
+- Record deposit and funding receipts under **Sale receipts pending**. Choose
+  the VIN and enter partial or full payments. For deposits received before
+  completion this MVP only supports recording them as of completion or later.
+- Use **Deal costs due** for final investment and selling payments. Use the
+  corresponding payable for tax, government fees and trade payoff. These
+  entries settle balances without changing profit again.
+- Use overhead categories for unrelated expenses. Owner contributions and
+  draws affect recorded cash only. To correct a manual entry, expand the
+  journal row and reverse it, then post the replacement.
+- Filter by inclusive UTC dates and export the displayed journal as CSV.
+  Cash starts at zero and reflects only recorded movements.
+
+This is an internal sales and cash journal. It does not reconcile a bank
+feed, track unsold inventory costs or clear trade inventory on resale.
+Keep external records for these items. No money moves or filings occur.

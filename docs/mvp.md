@@ -267,4 +267,17 @@ are made by replacing an open order with a new draft.
 
 Completion is an internal record of a verified external transaction. It
 does not handle money, signatures, trade vehicle intake, tax remittance,
-formal lending disclosures or ledger entries. The selected lead is marked Won.
+formal lending disclosures. The selected lead is marked Won.
+
+## Accounting · schema 009
+
+Owner-only GET /api/v1/dealerships/{dealer_id}/accounting combines completed
+order snapshots with immutable cash records. Each sale recognizes revenue,
+the difference between trade value and allowance, trade inventory, investment,
+selling cost and the associated clearing balances on its UTC completion day.
+POST accepts a unique id, day, category, positive integer cents, memo and a
+deal_id for settlements. A dealer lock serializes balance checks. POST
+/{entry_id}/reverse offsets a manual entry on its original day exactly once.
+Reversals remain visible and cancel the original from gross cash flows.
+The browser calculates period totals from the full journal. Suitable for
+small dealerships. No opening balance import, period locks or bank sync.

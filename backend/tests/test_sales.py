@@ -75,3 +75,40 @@ def test_sale(unit):
     assert c.get(base+"/inventory").json()==[]
     assert c.get(base+"/crm").json()["leads"][0]["stage"]=="Won"
     assert c.post(sales,json=data).status_code==409
+    books=base+"/accounting"
+    report=c.get(books).json()
+    sale,=report["entries"]
+    assert sum(sale["lines"].values())==0
+    assert -sum(sale["lines"].get(k,0) for k in report["income"]+report["expenses"])==400000
+    payment=dict(id=str(uuid4()),category="Sale receipts pending",day=sale["day"],
+                 cents=2218750,memo="Funding",deal_id=sale["id"])
+    assert c.post(books,json=dict(payment,day="2000-01-01")).status_code==409
+    assert c.post(books,json=payment).status_code==200
+    assert c.post(books,json=dict(payment,id=str(uuid4()))).status_code==409
+    undo=books+"/"+payment["id"]+"/reverse"
+    assert c.post(undo).json()["deals"][sale["id"]]["remaining"]["Sale receipts pending"]==2218750
+    assert c.post(undo).status_code==409
+    assert c.post(books+"/"+sale["id"]+"/reverse").status_code==409
+    app.dependency_overrides[identity]=lambda:who
+    assert c.get(books).status_code==403
+    assert c.post(books,json=payment).status_code==403
+
+
+def test_cash(unit):
+    c,path,dealer=unit
+    url=path.split("/inventory")[0]+"/accounting"
+    entry=dict(id=str(uuid4()),day="2025-01-01",category="Rent",cents=200,memo="Office")
+    for invalid in (dict(cents=0),dict(cents=1.1),dict(category="Cash"),dict(day="2999-01-01")):
+        assert c.post(url,json=dict(entry,**invalid)).status_code==422
+    assert c.post(url,json=entry).json()["entries"][0]["lines"]=={"Cash":-200,"Rent":200}
+    assert c.post(url,json=entry).status_code==409
+    other=c.post("/api/v1/dealerships",json={"name":"Separate books"}).json()["id"]
+    try:
+        separate="/api/v1/dealerships/"+other+"/accounting"
+        assert not c.get(separate).json()["entries"]
+        assert c.post(separate+"/"+entry["id"]+"/reverse").status_code==409
+    finally:
+        with engine().begin() as db:
+            for table in ("activity","memberships","dealerships"):
+                key = "id" if table=="dealerships" else "dealer_id"
+                db.execute(text(f"DELETE FROM {table} WHERE {key}=:d"), {"d":other})

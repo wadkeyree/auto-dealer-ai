@@ -1,3 +1,4 @@
+import { accountingChecks } from "./accounting-smoke.mjs";
 import { salesChecks } from "./sales-smoke.mjs";
 import { crmChecks } from "./crm-smoke.mjs";
 import { studioChecks } from "./studio-smoke.mjs";
@@ -422,6 +423,10 @@ try {
       await page.getByRole("button", { name: "New lead" }).count(),
       role === "BUYER" ? 1 : 0,
     );
+    assert.equal(
+      await page.getByRole("button", { name: "Accounting" }).count(),
+      0,
+    );
     await click(/^Sales$/);
     await page.getByText("No matching deals.").waitFor();
     assert.equal(
@@ -538,6 +543,7 @@ try {
   for (const [i, v] of settings.entries())
     assert.equal(await fields.nth(i).inputValue(), v);
   await salesChecks(page);
+  await accountingChecks(page);
   assert.deepEqual(errors, []);
   await click("Sign out");
   await page.getByLabel("Demo token").waitFor();
