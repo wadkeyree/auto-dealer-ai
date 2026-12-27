@@ -1,3 +1,5 @@
+import { crmChecks } from "./crm-smoke.mjs";
+import { studioChecks } from "./studio-smoke.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: "chrome" });
@@ -255,6 +257,7 @@ try {
   await click("Download report #1");
   const { readFile } = await import("node:fs/promises");
   assert.deepEqual(await readFile(await (await file).path()), pdf);
+  await studioChecks(page, reverse, pdf);
   await click(/^Repair order$/);
   await page.getByLabel("Work description").fill("Replace bumper");
   await page.getByLabel("Estimated cost ($)").fill("950");
@@ -305,6 +308,7 @@ try {
     await click(/^Save$/);
     await page.getByText("Evaluation saved").waitFor();
   }
+  await crmChecks(page);
   await click("Compare");
   const boxes = page.getByRole("checkbox");
   await boxes.nth(0).check();
@@ -408,6 +412,12 @@ try {
     await page
       .getByLabel("Dealership", { exact: true })
       .selectOption(process.env["SMOKE_" + role]);
+    await click(/^CRM$/);
+    await page.getByText("No leads yet.").waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "New lead" }).count(),
+      role === "BUYER" ? 1 : 0,
+    );
     await click("Settings");
     await page.getByText(/Only owners/).waitFor();
     await click("Inventory");
@@ -434,6 +444,23 @@ try {
       assert.equal(await signOff.count(), 0);
       assert.equal(await page.getByText("Buyer inspection").count(), 0);
     }
+    await click("Documents, photos & listing");
+    await page.getByText("Document checklist").waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Upload document" }).count(),
+      role === "BUYER" ? 1 : 0,
+    );
+    await click("Photos");
+    assert.equal(
+      await page.getByRole("button", { name: "Upload photos" }).count(),
+      role === "BUYER" ? 1 : 0,
+    );
+    await click("Listing");
+    assert.equal(
+      await page.getByRole("button", { name: "Save draft" }).isDisabled(),
+      role === "VIEWER",
+    );
+    await click("Back to vehicle");
     await click("Analyze");
     if (role === "VIEWER")
       await page.getByText("Read-only membership").waitFor();
@@ -447,9 +474,28 @@ try {
   await page
     .getByLabel("Dealership", { exact: true })
     .selectOption(process.env.SMOKE_DEALER);
+  await click(/^CRM$/);
+  await page.locator(".crm .item").first().waitFor();
+  assert.equal(await page.locator(".crm .item").count(), 2);
   await click("Inventory");
   await click("Manage vehicle");
   await revised.getByText("$580.00").waitFor();
+  await click("Documents, photos & listing");
+  await click("Listing");
+  assert.equal(
+    await page.getByLabel("Listing description").inputValue(),
+    "Rear camera. Contact us for a viewing.",
+  );
+  await page.locator(".studio img").waitFor();
+  await click("Photos");
+  await page
+    .getByText(
+      reverse
+        ? "Cover · Interior · second.png"
+        : "Cover · Interior · third.png",
+    )
+    .waitFor();
+  await click("Back to vehicle");
   page.once("dialog", (d) => d.accept());
   await click("Reopen vehicle");
   await revised.getByText("$310.00").waitFor();

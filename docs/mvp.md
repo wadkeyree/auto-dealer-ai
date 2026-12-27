@@ -198,3 +198,48 @@ POST /{evaluation_id} acquires the chosen snapshot at the current time.
 POST /demo/load seeds only missing simulated stock for the local demo owner.
 The dealership list exposes demo_enabled. All inventory responses include
 both sources. Clients must separate sample records from real inventory totals.
+
+## Vehicle studio API · schema 006
+
+All endpoints below are relative to
+`/api/v1/dealerships/{dealer_id}/inventory/{vehicle_id}/studio`. Reads
+require membership. Writes and generation require buyer or owner access.
+Vehicle assets and draft revisions have tenant-scoped row security.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | Studio root | Checklist categories, file metadata, price reference, latest draft and AI availability |
+| POST | /assets | Upload one file with name, category and base64 content |
+| GET | /assets/{asset_id} | Download an attachment. Use thumbnail=true for photo previews |
+| POST | /assets/{asset_id}/remove | Remove one vehicle file permanently |
+| POST | /order | Replace ordering with the full array of photo UUIDs. First is cover |
+| POST | /generate | Generate template body. Use ai=true for opt-in AI copy |
+| POST | /draft | Append an editable snapshot. An obsolete revision returns 409 |
+
+Listing inputs include channel, integer price in cents, whole mileage,
+features and disclosures. Draft saves also require body and current revision
+(zero for the first save). The cover follows the current gallery order.
+Uploaded assets are separate from inspection report attachments. Activity
+records track uploads, removals, reorders, generations and saves.
+
+## CRM contract · schema 007
+
+Use /api/v1/dealerships/{dealer_id}/crm. Reads require membership. Writes
+require owner or buyer access. Customers, leads and lead events use PostgreSQL
+row-level security. Only manual inventory vehicles within the selected
+dealership are eligible. Each change writes an audit entry without customer
+contact details in activity metadata.
+
+| Method | Suffix | Behavior |
+| --- | --- | --- |
+| GET | CRM root | All customer profiles and leads with per-lead event history, newest first |
+| POST | /leads | Customer UUID or contact object, source, optional vehicle_id and note. Returns selected lead UUID and pipeline |
+| POST | /customers/{id} | Replace contact fields with version and contact |
+| POST | /leads/{id} | Append a versioned stage, contact, schedule, cancel or complete event |
+
+Lead and customer versions are independent. A stale update returns 409.
+Contact uniqueness uses normalized US phone and case-insensitive email within
+a dealership. Calendar entries require a future offset-aware instant. Open
+visits and test drives cannot overlap for the same customer or vehicle.
+Complete and cancel target the opening event ID. Lead changes serialize
+within each dealership so concurrent schedulers check committed work.

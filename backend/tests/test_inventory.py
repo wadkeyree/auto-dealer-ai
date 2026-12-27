@@ -129,3 +129,63 @@ def test_demo_loader(unit,monkeypatch):
     assert {x["stage"] for x in sample}=={"In repair","Ready for sale","Needs inspection","Awaiting sign-off"}
     assert {x["id"] for x in client.post(url).json()}=={x["id"] for x in first.json()}
     assert len(client.get(url.removesuffix("/demo/load")).json())==5
+
+
+def test_vehicle_assets(unit):
+    from io import BytesIO
+    from PIL import Image
+    client,path,dealer=unit
+    path += "/studio"
+    buf = BytesIO()
+    Image.new("RGB",(800,600),"blue").save(buf,"PNG")
+    def upload(category, content):
+        return client.post(path+"/assets",json=dict(name="example",category=category,
+                                                    content=base64.b64encode(content).decode()))
+    assert upload("Exterior",b"x").status_code==422
+    assert upload("Title",buf.getvalue()).status_code==422
+    pdf=b"%PDF-1.4\n%%EOF"
+    doc=upload("Title",pdf).json()[0]["id"]
+    upload("Exterior",buf.getvalue())
+    rows=upload("Interior",buf.getvalue()).json()
+    photos=[x["id"] for x in rows if x["kind"]=="photo"]
+    url=path+"/assets/"+photos[0]
+    assert Image.open(BytesIO(client.get(url+"?thumbnail=true").content)).size==(400,300)
+    assert client.get(url).headers["content-type"]=="image/jpeg"
+    assert client.post(path+"/order",json=photos[:1]).status_code==409
+    assert client.post(path+"/order",json=photos[::-1]).status_code==200
+    assert [x["id"] for x in client.get(path).json()["assets"] if x["kind"]=="photo"]==photos[::-1]
+    assert client.post(url+"/remove").status_code==200
+    assert client.get(url).status_code==404
+    viewer=str(uuid4())
+    app.dependency_overrides[identity]=lambda:viewer
+    doc_url=path+"/assets/"+doc
+    assert client.get(doc_url).status_code==404
+    with engine().begin() as db:
+        db.execute(text("INSERT INTO memberships VALUES (:d,:who,'viewer')"), {"d":dealer,"who":viewer})
+    assert client.get(doc_url).content==pdf
+    assert client.post(doc_url+"/remove").status_code==403
+    assert upload("Title",pdf).status_code==403
+    assert client.post(path+"/order", json=photos).status_code==403
+
+
+def test_listing_draft(unit,monkeypatch):
+    from app import workflows
+    client,path,_=unit
+    path += "/studio"
+    monkeypatch.setenv("DAILY_AI_CALLS","0")
+    data=dict(channel="Dealer website",price=1550000,mileage=25000,features="Rear camera",disclosures="")
+    assert client.post(path+"/generate?ai=true",json=data).status_code==409
+    text=client.post(path+"/generate",json=data).json()["body"]
+    assert "Rear camera" in text
+    draft=dict(data,revision=0,body=text)
+    assert client.post(path+"/draft",json=draft).json()["revision"]==1
+    assert client.post(path+"/draft",json=draft).status_code==409
+    assert client.get(path).json()["draft"]["body"]==text
+    monkeypatch.setenv("OPENAI_API_KEY","fixture")
+    monkeypatch.setenv("OPENAI_MODEL","fixture")
+    monkeypatch.setenv("DAILY_AI_CALLS","1")
+    def simulate(config, dealer, facts, prompt):
+        assert set(facts)=={"vehicle","title","features","channel"}
+        return "simulated","Test copy",{}
+    monkeypatch.setattr(workflows,"assistant",simulate)
+    assert client.post(path+"/generate?ai=true",json=data).json()["body"]=="Test copy"

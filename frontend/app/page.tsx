@@ -20,6 +20,7 @@ import {
   Check,
 } from "lucide-react";
 
+import { CRM } from "./crm";
 import { Inventory, StockInfo } from "./inventory";
 import { Costs, pack, unpack, Specs, Vehicle, Values } from "./tools";
 import { Retail, Findings, Prediction, Review } from "./advisor";
@@ -198,7 +199,12 @@ function Workspace({
         },
         body: JSON.stringify(data),
       });
-      if (r.ok && r.headers.get("content-type")?.startsWith("application/pdf"))
+      if (
+        r.ok &&
+        /^(application\/pdf|image\/jpeg)/.test(
+          r.headers.get("content-type") || "",
+        )
+      )
         return r.blob();
       const body = await r.json();
       if (!r.ok)
@@ -504,6 +510,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
     "Saved",
     "Compare",
     "Inventory",
+    "CRM",
     "Assistant",
     "Settings",
   ];
@@ -516,6 +523,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
     History,
     Columns2,
     Warehouse,
+    Users,
     Sparkles,
     Settings,
   ];
@@ -634,7 +642,16 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
           }}
         />
       </div>
-      {tab === "Market value" ? null : tab === "Assistant" ? (
+      {tab === "CRM" ? (
+        <CRM
+          api={api}
+          path={path + "/crm"}
+          stock={stock}
+          writable={writable}
+          busy={busy}
+          lock={lock}
+        />
+      ) : tab === "Market value" ? null : tab === "Assistant" ? (
         <section>
           <h2>Acquisition assistant</h2>
           {writable ? (

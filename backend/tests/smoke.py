@@ -74,6 +74,6 @@ finally:
     with engine().begin() as db:
         created = db.scalars(text("SELECT id FROM dealerships WHERE name=:name"), {"name":"Browser "+str(dealer)}).all()
         for fixture in [dealer,*roles.values(),*created]:
-            for table in ("invitations", "activity", "evaluations", "vehicles", "memberships", "dealerships"):
+            for table in ("invitations", "activity", "customers", "evaluations", "vehicles", "memberships", "dealerships"):
                 key = "id" if table == "dealerships" else "dealer_id"
                 db.execute(text(f"DELETE FROM {table} WHERE {key}=:d"), {"d":fixture})

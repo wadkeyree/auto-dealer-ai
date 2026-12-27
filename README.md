@@ -234,3 +234,71 @@ At sign-off it replaces the allowance with completed repair costs alone.
 Additional expenses increase investment in either stage. The original sale,
 selling costs, financing and holding assumptions remain unchanged. Revised
 profit is a projection. This module does not post accounting journal entries.
+
+## Documents, photos and listing drafts · migration 006
+
+After pulling this version, run
+`backend/.venv/bin/python -m pip install -r backend/requirements.txt` from
+the project root to install Pillow. Restart `./scripts/demo.sh` to apply
+migration 006. For standalone use run `alembic upgrade head` in backend.
+
+Choose **Inventory → Manage vehicle → Documents, photos & listing**.
+
+- Documents accepts trusted PDFs up to 5 MiB each. Missing categories are
+  reminders, not legal requirements. An existing inspection PDF is indicated
+  in the checklist and remains available in vehicle history.
+- Photos accepts still JPEG, PNG and WebP files up to 5 MiB and 24 megapixels
+  per photo. The server corrects orientation, drops metadata and stores a
+  resized JPEG (up to 2400 px) and thumbnail. Keep originals separately.
+  Uploads in a batch share one category. Successful files stay saved if a
+  later file fails. Reorder with drag and drop or arrows. The first photo
+  becomes the cover. Owners and buyers can permanently remove uploaded files.
+- Listing uses a saved comparison median, saved provider estimate or original
+  expected resale as a starting point. Check its date and verify the current
+  market. Enter mileage, asking price, confirmed features and disclosures.
+  Generate channel-specific copy or write your own, edit, review and save.
+  The preview assembles the vehicle description, reported title, price,
+  mileage, body and disclosures. Copy saved listing copies text only.
+  Save before navigating away. No external ads are published.
+
+Viewers have read-only access to the vehicle's files and saved draft.
+Documents and photos are stored in PostgreSQL (40 of each per vehicle).
+Use trusted local test files. PDF checks cover file size and format markers,
+not malware or authenticity. Before handling sensitive customer files,
+implement scanning, retention, storage quotas and request size limits.
+
+Optional AI drafting is available for manual vehicles in connected mode.
+It uses the existing OpenAI settings and shares the acquisition review's
+daily call allowance. The confirmation covers sending vehicle description,
+title, channel and features. Keep sensitive details out of those fields.
+Photos and documents are not submitted. Review generated claims before use.
+The template path works without a paid account.
+
+## Customer relationships and sales pipeline · migration 007
+
+Restart the demo with `./scripts/demo.sh`. For a standalone backend apply
+`alembic upgrade head` before restarting the API. Use fictional customer
+details in the shared local demo.
+
+- Open **CRM → New lead**. Enter a name and US phone number or email, or
+  select an existing customer. Each customer can have multiple leads. Contact
+  edits affect all leads for that customer.
+- Select a source, an optional vehicle and the initial inquiry. Only manual
+  inventory is available. Use **Pipeline** to search by contact details,
+  vehicle or source and narrow results by stage.
+- Open a lead to record interactions or update its vehicle and stage.
+  Owners and buyers can edit. Viewers can read customer records and history.
+- **Schedule** lists open work in chronological order. Enter times in the
+  browser's displayed time zone. Visits and test drives reserve 30 minutes
+  for the customer and selected vehicle. Test drives require a vehicle.
+  Follow-ups are reminders and do not reserve appointment slots.
+- Complete or cancel outstanding work before closing a lead or changing its
+  vehicle. To reschedule, cancel the old item and schedule a new one.
+  Selecting an active stage reopens a closed lead. Won and Lost have no
+  effect on stock, payments or bookkeeping.
+
+CRM records are internal. Logging email or SMS does not send anything.
+No calendar sync or outbound reminders run. Do not store sensitive identity,
+credit or bank information in notes. Each dealer's pipeline currently loads
+in full. Add pagination and validate retention and access policies before
+large-scale deployment.

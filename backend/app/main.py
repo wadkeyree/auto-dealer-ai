@@ -27,3 +27,9 @@ app.include_router(router, dependencies=[Depends(throttle)])
 
 from app.workflows import router as workflows
 app.include_router(workflows, dependencies=[Depends(throttle)])
+
+from app.merchandising import router as merchandising
+app.include_router(merchandising, dependencies=[Depends(throttle)])
+
+from app.crm import router as crm
+app.include_router(crm, dependencies=[Depends(throttle)])

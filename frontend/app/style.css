@@ -644,3 +644,146 @@ dd {
     appearance: none;
   }
 }
+.studio .row,
+.studio h2 {
+  flex-wrap: wrap;
+}
+.studio .row {
+  gap: 6px;
+}
+.studio .worklog .row span {
+  flex: 1;
+  min-width: 0;
+}
+.studio .desk > * {
+  min-width: 0;
+}
+.studio label {
+  margin: 14px 0;
+}
+.studio textarea {
+  display: block;
+  width: 100%;
+  min-height: 72px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font: inherit;
+  resize: vertical;
+  padding: 12px;
+  margin-top: 6px;
+}
+.studio .gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 18px;
+}
+.studio article {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  padding: 10px;
+  border-radius: 14px;
+}
+.studio img {
+  width: 100%;
+  max-height: 480px;
+  object-fit: contain;
+  border-radius: 10px;
+  margin: 12px 0;
+}
+.studio .thumb {
+  display: block;
+  padding: 0;
+  width: 100%;
+  background: var(--bg);
+  margin-bottom: 8px;
+}
+.studio .thumb img {
+  display: block;
+  aspect-ratio: 4/3;
+  object-fit: contain;
+  margin: 0;
+}
+.studio .adcopy {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  line-height: 1.7;
+}
+.studio .fullphoto {
+  margin-bottom: 18px;
+}
+@media (max-width: 540px) {
+  .studio .fields {
+    grid-template-columns: 1fr;
+  }
+  .studio .icon {
+    padding: 6px;
+  }
+  .stockbar button {
+    white-space: normal;
+  }
+  .studio input[type="file"] {
+    font-size: 13px;
+  }
+}
+.crm .row,
+.crm h2 {
+  flex-wrap: wrap;
+}
+.crm .desk > *,
+.crm .fields > * {
+  min-width: 0;
+}
+.crm section,
+.crm article,
+.crm small {
+  overflow-wrap: anywhere;
+}
+.crm label {
+  margin: 14px 0;
+}
+.crm .settings {
+  display: block !important;
+}
+.crm textarea {
+  display: block;
+  width: 100%;
+  min-height: 78px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  padding: 12px;
+  font: inherit;
+  border-radius: 9px;
+  resize: vertical;
+  margin-top: 6px;
+}
+.crm .item {
+  text-align: left;
+  white-space: normal;
+}
+.crm .worklog .row,
+.crm small + button {
+  margin-top: 10px;
+}
+.crm .worklog p {
+  white-space: pre-wrap;
+}
+.crm input[type="datetime-local"] {
+  appearance: none;
+  min-height: 44px;
+}
+@media (max-width: 540px) {
+  .crm .fields {
+    grid-template-columns: 1fr;
+  }
+  .crm .row {
+    gap: 6px;
+  }
+  .crm .row button {
+    font-size: 13px;
+  }
+}

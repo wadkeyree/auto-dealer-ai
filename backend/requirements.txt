@@ -8,3 +8,4 @@ redis
 pytest
 httpx
 PyJWT[crypto]>=2.10,<3
+Pillow>=12,<14

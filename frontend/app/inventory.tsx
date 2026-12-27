@@ -1,3 +1,4 @@
+import { Studio } from "./studio";
 import { Intake } from "./intake";
 import { useState } from "react";
 import {
@@ -94,6 +95,7 @@ export function Inventory<T extends Vehicle>({
   busy: boolean;
   lock: (b: boolean) => void;
 }) {
+  const [studio, displayStudio] = useState(false);
   const [demo, switchDemo] = useState(false);
   const hasDemo = all.some((x) => x.inputs.source === "sample");
   const stock = all.filter((x) => (x.inputs.source === "sample") === demo);
@@ -330,6 +332,21 @@ export function Inventory<T extends Vehicle>({
       </>
     );
   const v = current;
+  if (studio)
+    return (
+      <Studio
+        path={path + "/" + v.vehicle_id + "/studio"}
+        vehicle={v.inputs.description || "Used vehicle"}
+        title={v.inputs.title}
+        ready={ready}
+        demo={demo}
+        api={api}
+        busy={busy}
+        lock={lock}
+        writable={writable}
+        back={() => displayStudio(false)}
+      />
+    );
   return (
     <>
       <section>
@@ -345,6 +362,9 @@ export function Inventory<T extends Vehicle>({
             All inventory
           </button>
           {reload}
+          <button disabled={busy} onClick={() => displayStudio(true)}>
+            Documents, photos &amp; listing
+          </button>
           <em>{v.stage}</em>
         </div>
         <h2>
