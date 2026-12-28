@@ -16,13 +16,11 @@ export async function studioChecks(page, reverse, pdf) {
   await click(studio);
   await wait("Report on file in vehicle history");
   await page.getByLabel("Document type").selectOption("Title");
-  await page
-    .getByLabel("Choose PDF")
-    .setInputFiles({
-      name: "title.pdf",
-      mimeType: "application/pdf",
-      buffer: pdf,
-    });
+  await page.getByLabel("Choose PDF").setInputFiles({
+    name: "title.pdf",
+    mimeType: "application/pdf",
+    buffer: pdf,
+  });
   await click("Upload document");
   await wait("title.pdf");
   const download = page.waitForEvent("download");
@@ -67,6 +65,17 @@ export async function studioChecks(page, reverse, pdf) {
   await wait("Cover · Interior · first.png");
   await click("Preview first.png");
   await page.locator(".fullphoto img").waitFor();
+  if (reverse) {
+    page.once("dialog", (d) => d.dismiss());
+    await click("Review photo with AI");
+    page.once("dialog", (d) => d.accept());
+    await click("Review photo with AI");
+    await wait("Simulated · Fixture photo review. Check panel alignment.");
+  } else
+    assert.equal(
+      await page.getByRole("button", { name: "Review photo with AI" }).count(),
+      0,
+    );
   await click("Close preview");
   await click("Make cover second.png");
   await wait("Cover · Interior · second.png");

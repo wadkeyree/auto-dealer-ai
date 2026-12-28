@@ -1,3 +1,4 @@
+import { catalogChecks } from "./catalog-smoke.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 export async function salesChecks(page) {
@@ -19,6 +20,7 @@ export async function salesChecks(page) {
   yes();
   await click("Mark ready for sale");
   await page.getByRole("button", { name: "Reopen vehicle" }).waitFor();
+  await catalogChecks(page);
   await click("Sales");
   await wait("No matching deals.");
   async function begin() {

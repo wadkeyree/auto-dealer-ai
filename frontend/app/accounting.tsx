@@ -14,6 +14,14 @@ type Entry = {
   posted_at?: string;
 };
 type Books = {
+  bank: {
+    id: string;
+    day: string;
+    reference: string;
+    description: string;
+    cents: number;
+    entry_id: string | null;
+  }[];
   entries: Entry[];
   inventory_categories: string[];
   vehicles: Record<
@@ -35,7 +43,18 @@ type Books = {
   settlements: string[];
   income: string[];
   expenses: string[];
-  deals: Record<string, { vin: string; day: string; remaining: Lines }>;
+  deals: Record<
+    string,
+    {
+      vin: string;
+      day: string;
+      price: number;
+      allowance: number;
+      taxable: number;
+      tax: number;
+      remaining: Lines;
+    }
+  >;
 };
 const usd = (n: number) =>
   (n / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -77,6 +96,9 @@ function exportJournal(entries: Entry[], vehicles: Books["vehicles"]) {
       ]),
     ),
   ];
+  downloadCsv("journal.csv", rows);
+}
+function downloadCsv(file: string, rows: string[][]) {
   const csv = rows
     .map((row) =>
       row
@@ -92,7 +114,7 @@ function exportJournal(entries: Entry[], vehicles: Books["vehicles"]) {
     .join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  a.download = "journal.csv";
+  a.download = file;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -451,8 +473,16 @@ export function Accounting({
           )}
         </section>
       </div>
+      <Bank
+        books={books}
+        path={path + "/bank"}
+        busy={busy}
+        save={save}
+        message={message}
+      />
       {!invalid && (
         <section>
+          <Statements books={books} start={start} asOf={asOf} />
           <details>
             <summary>Balance sheet · {asOf}</summary>
             <p>
@@ -530,5 +560,282 @@ export function Accounting({
         </section>
       )}
     </div>
+  );
+}
+
+function Bank({
+  books,
+  path,
+  busy,
+  save,
+  message,
+}: {
+  books: Books;
+  path: string;
+  busy: boolean;
+  save: (url: string, data: object, success: string) => Promise<void>;
+  message: string;
+}) {
+  const [error, setError] = useState("");
+  const { bank, entries } = books;
+  const used = new Set(bank.map((r) => r.entry_id));
+  const reversed = new Set(entries.map((e) => e.reverses));
+  const available = entries.filter(
+    (e) =>
+      e.lines.Cash && !e.reverses && !reversed.has(e.id) && !used.has(e.id),
+  );
+  const unmatched = bank.filter((r) => !r.entry_id);
+  const difference =
+    bank.reduce((a, r) => a + r.cents, 0) -
+    entries.reduce((a, e) => a + (e.lines.Cash || 0), 0);
+  return (
+    <section className="bank">
+      <details>
+        <summary>
+          Bank reconciliation · {unmatched.length} unmatched bank rows
+        </summary>
+        <p>
+          Compare all imported activity against all recorded cash, across all
+          dates. Import a UTF-8 CSV for one account with the header{" "}
+          <code>date,reference,description,amount</code>. Use YYYY-MM-DD, unique
+          references and signed dollars. Payments are negative. Maximum 1,000
+          rows.
+        </p>
+        <form
+          className="settings"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const file = new FormData(form).get("statement") as File;
+            setError("");
+            if (!file.size || file.size > 500000) {
+              setError("Choose a nonempty CSV up to 500 KB.");
+              return;
+            }
+            try {
+              const content = await file.text();
+              await save(
+                path,
+                { content },
+                "Bank transactions imported. Review each match.",
+              );
+              form.reset();
+            } catch {
+              setError("Could not read CSV.");
+            }
+          }}
+        >
+          <label>
+            Statement CSV
+            <input type="file" required accept=".csv" name="statement" />
+          </label>
+          <button disabled={busy}>Import statement</button>
+        </form>
+        <p role="status">{error || message}</p>
+        <h3>
+          {!bank.length
+            ? "No statement imported"
+            : !unmatched.length && !available.length
+              ? "All transactions matched"
+              : "Review outstanding transactions"}
+        </h3>
+        <div className="pair">
+          <span>Bank activity minus journal cash flow</span>
+          <strong>{usd(difference)}</strong>
+        </div>
+        <p>{available.length} unmatched cash entries</p>
+        {available.map((e) => (
+          <p key={e.id}>
+            {e.day} · {e.memo} · {usd(e.lines.Cash)}
+          </p>
+        ))}
+        {bank.map((row) => {
+          const linked = entries.find((e) => e.id === row.entry_id);
+          const url = path + "/" + row.id;
+          const options = available.filter((e) => e.lines.Cash === row.cents);
+          return (
+            <details key={row.id}>
+              <summary>
+                {linked ? "Matched" : "Review"} · {row.day} · {row.reference} ·{" "}
+                {row.description} · {usd(row.cents)}
+              </summary>
+              {linked ? (
+                <>
+                  <p>
+                    {linked.day} · {linked.memo}
+                  </p>
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      save(
+                        url,
+                        { entry: null, previous: row.entry_id },
+                        "Match removed.",
+                      )
+                    }
+                  >
+                    Unmatch
+                  </button>
+                </>
+              ) : (
+                <>
+                  {options.length ? (
+                    <form
+                      className="settings"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void save(
+                          url,
+                          {
+                            entry: new FormData(e.currentTarget).get("entry"),
+                            previous: null,
+                          },
+                          "Transaction matched.",
+                        );
+                      }}
+                    >
+                      <label>
+                        Matching cash entry
+                        <select name="entry" required defaultValue="">
+                          <option value="">Select an entry</option>
+                          {options.map((e) => (
+                            <option key={e.id} value={e.id}>
+                              {e.day} · {e.memo} · {e.id.slice(0, 8)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button disabled={busy}>Confirm match</button>
+                    </form>
+                  ) : (
+                    <p>Record a cash entry with this signed amount first.</p>
+                  )}
+                  <button
+                    className="alt"
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          "Remove this imported row? The journal stays unchanged.",
+                        )
+                      )
+                        void save(url + "/remove", {}, "Bank row removed.");
+                    }}
+                  >
+                    Remove bank row
+                  </button>
+                </>
+              )}
+            </details>
+          );
+        })}
+      </details>
+    </section>
+  );
+}
+
+function Statements({
+  books,
+  start,
+  asOf,
+}: {
+  books: Books;
+  start: string;
+  asOf: string;
+}) {
+  const { entries, deals, settlements } = books;
+  const through = entries.filter((e) => e.day <= asOf);
+  const grouped = new Map<string, Entry[]>();
+  for (const e of through)
+    if (e.deal_id) {
+      const rows = grouped.get(e.deal_id) || [];
+      rows.push(e);
+      grouped.set(e.deal_id, rows);
+    }
+  const open = Array.from(grouped, ([id, rows]) => {
+    const deal = deals[id];
+    const days = Math.floor(
+      (Date.parse(asOf) - Date.parse(deal.day)) / 86400000,
+    );
+    const lines = totals(rows);
+    return settlements.flatMap((k) =>
+      lines[k]
+        ? [{ id, vin: deal.vin, days, category: k, amount: lines[k] }]
+        : [],
+    );
+  })
+    .flat()
+    .sort((a, b) => b.days - a.days);
+  const sold = Object.entries(deals).filter(
+    ([, v]) => v.day >= start && v.day <= asOf,
+  );
+  const dollars = (c: number) => (c / 100).toFixed(2);
+  const taxRows = [
+    [
+      "Sale date UTC",
+      "Deal",
+      "VIN",
+      "Price USD",
+      "Allowance USD",
+      "Taxable USD",
+      "Sales tax USD",
+    ],
+    ...sold.map(([id, d]) => [
+      d.day,
+      id,
+      d.vin,
+      ...[d.price, d.allowance, d.taxable, d.tax].map(dollars),
+    ]),
+  ];
+  const trial = totals(through);
+  const accounts = Object.keys(trial).sort();
+  return (
+    <details>
+      <summary>Sale receivables, payables and reports</summary>
+      <p>
+        Outstanding through {asOf}. Age is days since sale. Positive balances
+        are receivables and negative balances are payables.
+      </p>
+      {!open.length && <p>No open sale balances.</p>}
+      {open.map((r) => (
+        <div className="pair" key={r.id + r.category}>
+          <span>
+            {r.vin} · {r.category} · {r.days} days
+          </span>
+          <strong>{usd(r.amount)}</strong>
+        </div>
+      ))}
+      <p>
+        Sales tax review for the selected period · {sold.length} sales ·{" "}
+        {usd(sold.reduce((n, [, d]) => n + d.tax, 0))} recorded tax. Verify
+        before filing.
+      </p>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <button
+          className="alt"
+          disabled={!sold.length}
+          onClick={() => downloadCsv("sales-tax.csv", taxRows)}
+        >
+          Export sales tax CSV
+        </button>
+        <button
+          className="alt"
+          disabled={!accounts.length}
+          onClick={() =>
+            downloadCsv("trial-balance.csv", [
+              ["Through UTC", "Account", "Debit USD", "Credit USD"],
+              ...accounts.map((k) => [
+                asOf,
+                k,
+                dollars(Math.max(trial[k], 0)),
+                dollars(Math.max(-trial[k], 0)),
+              ]),
+            ])
+          }
+        >
+          Export trial balance CSV
+        </button>
+      </div>
+    </details>
   );
 }

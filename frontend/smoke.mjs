@@ -1,3 +1,5 @@
+import { operationsChecks } from "./operations-smoke.mjs";
+import { titleChecks } from "./title-smoke.mjs";
 import { accountingChecks, inventoryChecks } from "./accounting-smoke.mjs";
 import { salesChecks } from "./sales-smoke.mjs";
 import { crmChecks } from "./crm-smoke.mjs";
@@ -17,7 +19,7 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   if (process.env.SMOKE_API) {
-    await page.route("**/api/v1/**", async (route) => {
+    await page.context().route("**/api/v1/**", async (route) => {
       const path = new URL(route.request().url()).pathname;
       const query = new URL(route.request().url()).search;
       await route.fulfill({
@@ -46,6 +48,22 @@ try {
   await page.getByPlaceholder("17-character VIN").waitFor();
   await click("Vehicle intelligence");
   await page.getByPlaceholder("17-character VIN").fill("1HGCM82633A004352");
+  if (process.env.SMOKE_FIXTURE_VIN) {
+    console.log("Using a simulated VIN response");
+    await page.route("**/api/v1/vin/**", (route) =>
+      route.fulfill({
+        json: {
+          source: "Fixture",
+          year: "2003",
+          make: "HONDA",
+          model: "Accord",
+          specs: { Engine: "J30A4" },
+          warning: null,
+          recalls: null,
+        },
+      }),
+    );
+  }
   await page.route(
     "**/api/v1/vin/**",
     (route) =>
@@ -545,6 +563,8 @@ try {
   await inventoryChecks(page);
   await salesChecks(page);
   await accountingChecks(page);
+  await titleChecks(page, pdf);
+  await operationsChecks(page, reverse);
   assert.deepEqual(errors, []);
   await click("Sign out");
   await page.getByLabel("Demo token").waitFor();

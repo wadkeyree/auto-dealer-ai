@@ -189,3 +189,44 @@ def test_listing_draft(unit,monkeypatch):
         return "simulated","Test copy",{}
     monkeypatch.setattr(workflows,"assistant",simulate)
     assert client.post(path+"/generate?ai=true",json=data).json()["body"]=="Test copy"
+
+
+def test_titles(unit):
+    client,path,dealer=unit
+    base=path.split("/inventory")[0]+"/titles"
+    file=client.post(path+"/studio/assets",json=dict(name="title.pdf",category="Title",
+        content=base64.b64encode(b"%PDF-1.4\n%%EOF").decode())).json()[0]["id"]
+    url=base+"/"+path.split("/")[-1]
+    data=dict(asset_id=file,revision=0,note="Check",stage="Submitted")
+    assert client.post(url,json=dict(data,stage="Reviewed")).status_code==409
+    assert client.post(url,json=data).status_code==200
+    assert client.post(url,json=data).status_code==409
+    assert client.post(path+"/studio/assets/"+file+"/remove").status_code==409
+    assert client.post(url,json=dict(data,revision=1,stage="Reviewed")).status_code==200
+    assert client.post(url,json=dict(data,revision=2,stage="Transfer recorded")).status_code==409
+
+
+def test_photo_review(unit,monkeypatch):
+    from app import workflows
+    from PIL import Image
+    from io import BytesIO
+    c,path,_=unit
+    url=path+"/studio/assets"
+    buf=BytesIO()
+    Image.new("RGB",(50,50),"white").save(buf,"PNG")
+    photo=c.post(url,json=dict(category="Damage",name="private.png",
+        content=base64.b64encode(buf.getvalue()).decode())).json()[0]["id"]
+    review=url+"/"+photo+"/review"
+    monkeypatch.setenv("ENABLE_PHOTO_REVIEW","false")
+    assert c.post(review,json={"confirmed":True}).status_code==409
+    monkeypatch.setenv("ENABLE_PHOTO_REVIEW","true")
+    monkeypatch.setenv("DAILY_AI_CALLS","1")
+    monkeypatch.setenv("OPENAI_MODEL","fixture")
+    monkeypatch.setenv("OPENAI_API_KEY","fixture")
+    def simulate(config,d,facts,prompt,photo):
+        assert facts=={"category":"Damage"}
+        assert base64.b64decode(photo)[:2]==b"\xff\xd8"
+        return "simulated","Inspect in person",{}
+    monkeypatch.setattr(workflows,"assistant",simulate)
+    assert c.post(review,json={"confirmed":False}).status_code==422
+    assert c.post(review,json={"confirmed":True}).json()["advice"]=="Inspect in person"

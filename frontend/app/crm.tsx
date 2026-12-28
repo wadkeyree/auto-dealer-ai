@@ -141,6 +141,10 @@ export function CRM({ api, path, stock, writable, busy, lock }: Props) {
     .flatMap((l) => pending(l).map((x) => ({ lead: l, event: x })))
     .sort((a, b) => Date.parse(a.event.due!) - Date.parse(b.event.due!));
   const overdue = queue.filter((x) => Date.parse(x.event.due!) <= time);
+  const unscheduled = data.leads
+    .filter((l) => !closed(l) && !pending(l).length)
+    .slice(0, 50);
+  const sources = Array.from(new Set(data.leads.map((l) => l.source))).sort();
   const matches = data.leads.filter((l) => {
     const c = people.get(l.customer_id)!;
     return (
@@ -405,6 +409,40 @@ export function CRM({ api, path, stock, writable, busy, lock }: Props) {
                   {editing ? "Cancel edit" : "Edit contact"}
                 </button>
               )}
+              {writable && !closed(active) && (
+                <details key={active.id + person.version}>
+                  <summary>Follow-up drafts</summary>
+                  <p>
+                    Review contact preferences and edit before using. These
+                    drafts stay in this browser.
+                  </p>
+                  {["Email", "SMS"].map((channel) => {
+                    const car = cars.find(
+                      (c) => c.vehicle_id === active.vehicle_id,
+                    )?.inputs.description;
+                    const greeting =
+                      "Hi " +
+                      person.name +
+                      ", thanks for your interest" +
+                      (car ? " in the " + car : "") +
+                      ".";
+                    return (
+                      <label key={channel}>
+                        {channel} draft
+                        <textarea
+                          rows={4}
+                          defaultValue={
+                            greeting +
+                            (channel === "Email"
+                              ? " What would you like to know before scheduling a visit? I can check the latest availability and answer any questions."
+                              : " Would you like me to check availability?")
+                          }
+                        />
+                      </label>
+                    );
+                  })}
+                </details>
+              )}
               {editing && (
                 <form
                   className="settings"
@@ -587,6 +625,57 @@ export function CRM({ api, path, stock, writable, busy, lock }: Props) {
             ))}
           </div>
           <section>
+            <details>
+              <summary>Lead sources and follow-up planning</summary>
+              <p>All leads by source. Conversion counts leads marked Won.</p>
+              {sources.map((source) => {
+                const rows = data.leads.filter((l) => l.source === source);
+                const won = rows.filter((l) => l.stage === "Won").length;
+                return (
+                  <div className="pair" key={source}>
+                    <span>{source}</span>
+                    <strong>
+                      {won} of {rows.length} won ·{" "}
+                      {Math.round((100 * won) / rows.length)}%
+                    </strong>
+                  </div>
+                );
+              })}
+              <h3>Open leads without appointments or follow-ups</h3>
+              <p>
+                Up to 50 at a time. Tasks are due in 24 hours. No messages are
+                sent.
+              </p>
+              {unscheduled.map((l) => (
+                <p key={l.id}>
+                  {people.get(l.customer_id)?.name} · {l.source} ·{" "}
+                  {vehicle(l.vehicle_id)}
+                </p>
+              ))}
+              {writable && (
+                <button
+                  disabled={busy || !unscheduled.length}
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Schedule internal follow-ups for all listed leads?",
+                      )
+                    )
+                      void send(
+                        "/follow-ups",
+                        {
+                          leads: Object.fromEntries(
+                            unscheduled.map((l) => [l.id, l.version]),
+                          ),
+                        },
+                        "Follow-ups scheduled",
+                      );
+                  }}
+                >
+                  Schedule listed follow-ups
+                </button>
+              )}
+            </details>
             <h2>Sales pipeline</h2>
             <div className="fields">
               <label>

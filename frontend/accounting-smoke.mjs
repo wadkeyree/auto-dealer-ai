@@ -51,6 +51,22 @@ export async function accountingChecks(page) {
   await click("Post payment");
   await check("Closing cash", "$700.00");
   await check("Net income", "$4,000.00");
+  await area.getByText("Sale receivables, payables and reports").click();
+  await area
+    .getByText(/Deal costs due · 0 days/)
+    .locator("..")
+    .getByText("-$14,600.00")
+    .waitFor();
+  for (const [name, expected] of [
+    ["Export sales tax CSV", "937.50"],
+    ["Export trial balance CSV", "Vehicle cost"],
+  ]) {
+    const event = page.waitForEvent("download");
+    await click(name);
+    assert(
+      (await readFile(await (await event).path(), "utf8")).includes(expected),
+    );
+  }
   await label("Cash category").selectOption("Rent");
   await label("Posting date").fill("2024-01-01");
   await label("Cash amount").fill("125.50");
@@ -66,6 +82,13 @@ export async function accountingChecks(page) {
   await area.getByRole("alert").waitFor();
   await label("From date").fill("2023-01-01");
   await area.getByText("No entries in this period.").waitFor();
+  await area.getByText(/On hand through 2023-01-01 · 0 vehicles/).waitFor();
+  await area.getByText("Sale receivables, payables and reports").click();
+  assert(
+    await page
+      .getByRole("button", { name: "Export sales tax CSV" })
+      .isDisabled(),
+  );
   assert(
     await area.getByRole("button", { name: "Export journal CSV" }).isDisabled(),
   );
@@ -73,7 +96,11 @@ export async function accountingChecks(page) {
   const download = page.waitForEvent("download");
   await click("Export journal CSV");
   const csv = await readFile(await (await download).path(), "utf8");
-  assert(csv.includes("'=Office") && csv.includes("22187.50"));
+  assert(
+    csv.includes("'=Office") &&
+      csv.includes("22187.50") &&
+      csv.includes("1HGCM82633A004352"),
+  );
   await area.locator("summary").filter({ hasText: "Office" }).click();
   page.once("dialog", (d) => d.dismiss());
   await click("Reverse entry");
@@ -110,7 +137,25 @@ export async function accountingChecks(page) {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
-  console.log("Accounting checks passed");
+  const bank = area.locator(".bank");
+  await bank.locator("summary").first().click();
+  await label("Statement CSV").setInputFiles({
+    name: "bank.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "date,reference,description,amount\n2025-01-01,rent-1,Office,-300.00",
+    ),
+  });
+  await click("Import statement");
+  await bank.locator("summary").filter({ hasText: "rent-1" }).click();
+  await label("Matching cash entry").selectOption({ index: 1 });
+  await click("Confirm match");
+  await bank.getByText("Transaction matched.").waitFor();
+  await click("Unmatch");
+  page.once("dialog", (d) => d.accept());
+  await click("Remove bank row");
+  await bank.getByText("Bank row removed.").waitFor();
+  console.log("Accounting and reconciliation checks passed");
 }
 
 export async function inventoryChecks(page) {

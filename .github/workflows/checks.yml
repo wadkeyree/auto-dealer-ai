@@ -30,3 +30,11 @@ jobs:
           node-version: "24"
       - run: npm ci && npm run build
         working-directory: frontend
+      - name: Exercise dashboard and public showroom in both viewport orders
+        working-directory: backend
+        env:
+          SMOKE_FIXTURE_VIN: "1"
+          PYTHONPATH: .
+        run: |
+          python tests/smoke.py
+          SMOKE_REVERSE=1 python tests/smoke.py

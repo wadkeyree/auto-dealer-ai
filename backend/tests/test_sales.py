@@ -95,6 +95,7 @@ def test_sale(unit):
     report=c.get(books).json()
     sale=next(e for e in report["entries"] if e["category"]=="Completed sale")
     assert report["vehicles"][vehicle]["actual"]==400000
+    assert report["deals"][sale["id"]]["taxable"]==1500000
     assert report["deals"][sale["id"]]["remaining"]["Deal costs due"]==590000
     assert sum(e["lines"].get("Vehicle inventory",0) for e in report["entries"])==0
     assert all(sum(e["lines"].values())==0 for e in report["entries"])

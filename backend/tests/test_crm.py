@@ -81,3 +81,14 @@ def test_schedule_and_pipeline(crm):
     assert post(6,"stage",stage="New",vehicle_id=None).status_code==200
     assert post(7,"schedule",task="Test drive",due=when.isoformat()).status_code==422
     assert post(7,"schedule",task="Visit",due="2025-01-01T00:00:00").status_code==422
+
+
+def test_automatic_schedule(crm):
+    c,a,b=crm
+    data=c.post(a+"/leads",json=dict(customer=contact,source="Website")).json()
+    batch=dict(leads={data["selected"]:1})
+    assert c.post(b+"/follow-ups",json=batch).status_code==409
+    follow=c.post(a+"/follow-ups",json=batch).json()["leads"][0]["history"][0]
+    assert follow["kind"]=="schedule" and follow["task"]=="Follow-up"
+    assert c.post(a+"/follow-ups",json=batch).status_code==409
+    assert c.post(a+"/follow-ups",json=dict(leads={data["selected"]:2})).status_code==409

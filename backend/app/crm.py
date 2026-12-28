@@ -227,3 +227,26 @@ def update(lead_id: UUID, data: Action, context=Depends(writer)):
     """),dict(params,stage=stage,v=vehicle))
     append(db,dealer,lead_id,lead.version+1,entry)
     return pipeline(context)
+
+
+class Batch(Form):
+    leads: dict[UUID, int] = Field(min_length=1, max_length=50)
+
+
+@router.post("/follow-ups")
+def schedule_batch(data: Batch, context=Depends(writer)):
+    db, dealer, _ = context
+    current = pipeline(context)
+    available = {}
+    for lead in current["leads"]:
+        resolved = {e.get("task_id") for e in lead.history}
+        if lead.stage not in CLOSED and not any(
+                e["kind"] == "schedule" and e["id"] not in resolved for e in lead.history):
+            available[lead.id] = lead.version
+    if any(available.get(k) != v for k,v in data.leads.items()):
+        raise HTTPException(409,"Lead or schedule changed. Refresh CRM before retrying.")
+    due = datetime.now(timezone.utc) + timedelta(days=1)
+    for lead, version in data.leads.items():
+        update(lead, Schedule(kind="schedule", task="Follow-up", version=version,
+                              due=due, note="Check availability and review contact preferences."),context)
+    return pipeline(context)

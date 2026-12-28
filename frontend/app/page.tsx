@@ -22,7 +22,10 @@ import {
 } from "lucide-react";
 
 import { Accounting } from "./accounting";
-import { BookOpen } from "lucide-react";
+import { CatalogDesk } from "./catalog";
+import { Titles } from "./titles";
+import { Operations } from "./operations";
+import { ListChecks, ScrollText, Store, BookOpen } from "lucide-react";
 import { Sales } from "./sales";
 import { CRM } from "./crm";
 import { Inventory, StockInfo } from "./inventory";
@@ -130,6 +133,12 @@ export default function Home() {
       >
         <Managed />
       </Auth0Provider>
+    );
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname))
+    return (
+      <Gate>
+        Managed sign-in is not configured. Contact the dealership administrator.
+      </Gate>
     );
   if (!token)
     return (
@@ -517,7 +526,10 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
     "Inventory",
     "CRM",
     "Sales",
-    ...(dealer.access === "owner" ? ["Accounting"] : []),
+    "Titles",
+    ...(dealer.access === "owner"
+      ? ["Accounting", "Showroom", "Operations"]
+      : []),
     "Assistant",
     "Settings",
   ];
@@ -532,7 +544,8 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
     Warehouse,
     Users,
     FileText,
-    ...(dealer.access === "owner" ? [BookOpen] : []),
+    ScrollText,
+    ...(dealer.access === "owner" ? [BookOpen, Store, ListChecks] : []),
     Sparkles,
     Settings,
   ];
@@ -651,7 +664,19 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
           }}
         />
       </div>
-      {tab === "Accounting" && dealer.access === "owner" ? (
+      {tab === "Operations" && dealer.access === "owner" ? (
+        <Operations path={path} api={api} lock={lock} busy={busy} />
+      ) : tab === "Titles" ? (
+        <Titles
+          path={path}
+          api={api}
+          lock={lock}
+          busy={busy}
+          access={dealer.access}
+        />
+      ) : tab === "Showroom" && dealer.access === "owner" ? (
+        <CatalogDesk path={path} api={api} lock={lock} busy={busy} />
+      ) : tab === "Accounting" && dealer.access === "owner" ? (
         <Accounting
           api={api}
           path={path + "/accounting"}

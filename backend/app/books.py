@@ -81,7 +81,9 @@ def journal(db, dealer):
         unit.update(sold=row.day, actual=row.snapshot["totals"]["profit"],
                     investment=order["investment"], selling=order["selling"])
         lines = sale_lines(row.snapshot, unit["paid"])
-        deals[row.id] = dict(day=row.day, vin=row.snapshot["vin"], remaining={
+        deals[row.id] = dict(day=row.day, vin=row.snapshot["vin"], price=order["price"],
+                             allowance=order["allowance"], taxable=row.snapshot["totals"]["taxable"],
+                             tax=row.snapshot["totals"]["tax"], remaining={
             k: abs(lines[k]) for k in SETTLEMENTS})
         entries.append(dict(id=row.id, day=row.day, category="Completed sale",
                             memo=row.snapshot["vin"], deal_id=row.id, vehicle_id=row.vehicle_id,
@@ -97,7 +99,11 @@ def journal(db, dealer):
         account = "Vehicle inventory" if row.vehicle_id else row.category
         entries.append(dict(row, lines={"Cash": cash, account: -cash}))
     entries.sort(key=lambda e: e["day"], reverse=True)
-    return dict(vehicles=vehicles, inventory_categories=INVENTORY, entries=entries, deals={str(k): v for k, v in deals.items()},
+    bank = db.execute(text("""
+        SELECT id,day,reference,description,cents,entry_id FROM bank_lines
+        WHERE dealer_id=:d ORDER BY day DESC, reference
+    """), {"d": dealer}).mappings().all()
+    return dict(bank=bank, vehicles=vehicles, inventory_categories=INVENTORY, entries=entries, deals={str(k): v for k, v in deals.items()},
                 income=INCOME, expenses=EXPENSE, directions=DIRECTION,
                 settlements=list(SETTLEMENTS), today=datetime.now(timezone.utc).date())
 
@@ -139,6 +145,9 @@ def post(data: Posting, context=Depends(crm.writer)):
 @router.post("/{entry_id}/reverse")
 def reverse(entry_id: UUID, context=Depends(crm.writer)):
     db, dealer = owner(context)
+    if db.scalar(text("SELECT 1 FROM bank_lines WHERE dealer_id=:d AND entry_id=:id"),
+                 dict(d=dealer, id=entry_id)):
+        raise HTTPException(409, "Unmatch this payment in Bank reconciliation first.")
     result = db.execute(text("""
         INSERT INTO cash_entries(dealer_id,id,day,category,cents,memo,deal_id,vehicle_id,reverses)
         SELECT dealer_id,:new,day,category,cents,memo,deal_id,vehicle_id,id FROM cash_entries c

@@ -386,3 +386,41 @@ Keep external records for these items. No money moves or filings occur.
    comparison, cash flow and journal use both dates. This internal
    balance sheet covers recorded accounts. Unpaid pre-sale costs, opening
    balances and bank reconciliation require separate tracking.
+
+## Operations and publishing · migrations 011–014
+
+- **Accounting** accepts one UTF-8 bank CSV with columns
+  `date,reference,description,amount`. Dates use YYYY-MM-DD, references
+  must be unique and payments use negative dollars. Import up to 1,000
+  rows at a time. Matching links equal signed amounts without moving cash.
+  Unmatch before reversing. The comparison covers all activity for a single
+  cash account starting at zero. Export sale tax detail for the period and
+  a trial balance through its end date for accountant review.
+- **Showroom** lets owners publish the displayed saved ad and cover photo
+  of a ready manual vehicle at `/showroom/{dealer_id}`. Review all fields
+  and photo permissions first. Republishing updates the snapshot.
+  Reserving, completing or reopening withdraws the listing. Incoming
+  questions stay private until reviewed in the inbox. An owner can convert
+  a new contact into a CRM lead. No outbound communication is sent.
+- **CRM** summarizes conversion by source and schedules confirmed internal
+  follow-ups for up to 50 open leads at a time. Editable message drafts
+  stay in the browser.
+- **Titles** tracks submissions and corrections. Buyers can submit records.
+  Owners can review and record transfers after sale. Submitted files are
+  retained. This tracks internal decisions only.
+- **Operations** is owner-only. Enable rules individually. A confirmation
+  schedules a follow-up, matches a transaction or submits a title for review.
+  The model can summarize aggregate counts and has no action permissions.
+- **Photos** includes optional owner-only observations when
+  ENABLE_PHOTO_REVIEW=true and AI credits are configured. A confirmed request
+  sends the selected JPEG and category to the configured OpenAI model.
+  Choose a model with image support. Never submit sensitive material.
+  Confirm estimates with a mechanic before entering repair costs.
+
+Use `uvicorn app.serve:app` from backend for production preflight. This
+requires a dedicated NOINHERIT login granted dealer_runtime, a managed
+issuer and audience, Redis and a migrated schema. Keep migration credentials
+out of the runtime. Check /ready separately from /health. The local demo
+uses app.main. With Docker and local Redis available, run
+`./scripts/restore-drill.sh` to test a clean migration, synthetic backup,
+restore and restricted-role isolation in a disposable PostgreSQL 17 container.

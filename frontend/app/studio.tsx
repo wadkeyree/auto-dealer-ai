@@ -33,6 +33,7 @@ type Data = {
   inspection: boolean;
   draft: Draft | null;
   ai: boolean;
+  photo_review: boolean;
   price: number;
   basis: string;
 };
@@ -45,7 +46,7 @@ const channels = [
 ];
 const usd = (value: number) =>
   value.toLocaleString("en-US", { style: "currency", currency: "USD" });
-function encode(file: File) {
+export function encode(file: File) {
   return new Promise<string>((resolve, reject) => {
     if (!file.size || file.size > 5242880)
       return reject(Error("Choose a nonempty file up to 5 MiB."));
@@ -128,6 +129,7 @@ function Editor({
   const [assets, replace] = useState(initial.assets);
   const [tab, view] = useState("Documents");
   const [notice, notify] = useState("");
+  const [review, advise] = useState<{ id: string; text: string }>();
   const [preview, zoom] = useState<Asset>();
   const [revision, revise] = useState(initial.draft?.revision || 0);
   const [channel, platform] = useState(initial.draft?.channel || channels[0]);
@@ -367,7 +369,8 @@ function Editor({
             {ready
               ? "Internal sale readiness confirmed."
               : "Pending sale readiness. Verify inspections and paperwork."}{" "}
-            Draft only. No external publishing.
+            Save a draft for owner review in Showroom. No marketplace posts are
+            sent.
           </p>
         )}
       </section>
@@ -406,6 +409,49 @@ function Editor({
           {preview && (
             <div className="fullphoto">
               <Photo api={api} path={filePath(preview)} name={preview.name} />
+              {initial.photo_review && (
+                <>
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        !confirm(
+                          "Send this photo to OpenAI for a billable review? Use only authorized photos with no people, plates, personal details or paperwork.",
+                        )
+                      )
+                        return;
+                      perform(async () => {
+                        advise(undefined);
+                        const r = await api<{
+                          advice?: string;
+                          error?: string;
+                          status?: string;
+                        }>(filePath(preview) + "/review", { confirmed: true });
+                        if (r.error || !r.advice)
+                          throw Error(r.error || "Photo review unavailable.");
+                        advise({
+                          id: preview.id,
+                          text:
+                            (r.status === "simulated" ? "Simulated · " : "") +
+                            r.advice,
+                        });
+                      });
+                    }}
+                  >
+                    Review photo with AI
+                  </button>
+                  {review?.id === preview.id && (
+                    <section>
+                      <h3>AI observations · unverified</h3>
+                      <p>{review.text}</p>
+                      <small>
+                        Estimates only. Confirm with a mechanic and obtain a
+                        written quote. No order or expense has been recorded.
+                      </small>
+                    </section>
+                  )}
+                </>
+              )}
               <button className="alt" onClick={() => zoom(undefined)}>
                 Close preview
               </button>
