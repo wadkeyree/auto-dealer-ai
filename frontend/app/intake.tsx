@@ -16,7 +16,6 @@ const amounts = {
   repairs: "Repair allowance ($)",
 };
 export function Intake({
-  empty,
   canDemo,
   hasDemo,
   busy,
@@ -24,7 +23,6 @@ export function Intake({
   fetchSaved,
   analyze,
 }: {
-  empty: boolean;
   canDemo: boolean;
   hasDemo: boolean;
   busy: boolean;
@@ -48,18 +46,9 @@ export function Intake({
     }
   }
   return (
-    <section className="intake">
-      {empty && (
-        <>
-          <small>GET STARTED</small>
-          <h2>Bring your first vehicle into inventory</h2>
-          <p>
-            Add a vehicle you already own or import a saved deal. Each vehicle
-            has a Manage vehicle button for inspections, repairs and expenses.
-          </p>
-        </>
-      )}
-      <div className="row">
+    <section className={mode ? "intake editing" : "intake"}>
+      <div className="row intakeHeader">
+        <h1>Inventory</h1>
         <button
           disabled={busy || loading}
           onClick={() => {
@@ -92,7 +81,7 @@ export function Intake({
         </button>
         {canDemo && !hasDemo && (
           <button
-            className="alt"
+            className="alt loadSamples"
             disabled={busy || loading}
             onClick={() =>
               submit(

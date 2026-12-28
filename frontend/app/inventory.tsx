@@ -1,7 +1,12 @@
 import { Studio } from "./studio";
 import { Intake } from "./intake";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  CarFront,
+  Camera,
+  ArrowUpRight,
+  Search,
+  X,
   ClipboardCheck,
   Wrench,
   Receipt,
@@ -24,6 +29,7 @@ type Work = {
 type Stage =
   "Needs inspection" | "In repair" | "Awaiting sign-off" | "Ready for sale";
 export type StockInfo = {
+  cover_id?: string | null;
   reserved: boolean;
   vehicle_id: string;
   stage: Stage;
@@ -71,7 +77,51 @@ function pdfData(file: File) {
     reader.readAsDataURL(file);
   });
 }
+function Cover({
+  src,
+  api,
+}: {
+  src?: string;
+  api: <R>(path: string) => Promise<R>;
+}) {
+  const [url, show] = useState("");
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!src || !ref.current) return;
+    let active = true;
+    let objectUrl = "";
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+        api<Blob>(src)
+          .then((blob) => {
+            if (active) {
+              objectUrl = URL.createObjectURL(blob);
+              show(objectUrl);
+            }
+          })
+          .catch(() => {});
+      },
+      { rootMargin: "120px" },
+    );
+    observer.observe(ref.current);
+    return () => {
+      active = false;
+      observer.disconnect();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [api, src]);
+  return (
+    <span className="carTile" ref={ref}>
+      {url ? <img src={url} alt="" /> : <CarFront />}
+    </span>
+  );
+}
+
 export function Inventory<T extends Vehicle>({
+  error,
+  startSale,
   stock: all,
   canDemo,
   analyze,
@@ -84,6 +134,8 @@ export function Inventory<T extends Vehicle>({
   busy,
   lock,
 }: {
+  error: string;
+  startSale: (id: string) => void;
   stock: T[];
   canDemo: boolean;
   analyze: () => void;
@@ -116,7 +168,7 @@ export function Inventory<T extends Vehicle>({
       changeView(sample);
       notify(
         sample
-          ? "Demo inventory loaded. Select Manage vehicle to explore."
+          ? "Demo inventory loaded. Practice changes stay separate from your vehicles."
           : "Vehicle added to inventory",
       );
       if (!suffix || sample)
@@ -129,6 +181,7 @@ export function Inventory<T extends Vehicle>({
       lock(false);
     }
   }
+  const [sort, orderBy] = useState("Newest first");
   const [filter, stage] = useState("");
   const [search, find] = useState("");
   const [id, select] = useState("");
@@ -139,12 +192,26 @@ export function Inventory<T extends Vehicle>({
   const current = stock.find((v) => v.vehicle_id === id);
   const matches = stock.filter(
     (v) =>
-      (!filter || v.stage === filter) &&
+      (!filter || (v.reserved ? "Reserved" : v.stage) === filter) &&
       [v.inputs.vin, v.inputs.description]
         .join(" ")
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   );
+  matches.sort((a, b) =>
+    sort === "Highest profit"
+      ? b.revised_profit - a.revised_profit
+      : sort === "Oldest first"
+        ? a.acquired_at.localeCompare(b.acquired_at)
+        : b.acquired_at.localeCompare(a.acquired_at),
+  );
+  function manage(v: T, files = false) {
+    displayStudio(files);
+    select(v.vehicle_id);
+    choose(v.stage === "Ready for sale" ? "expense" : "inspection");
+    notify("");
+    window.scrollTo(0, 0);
+  }
   async function perform(task: () => Promise<void>) {
     notify("");
     lock(true);
@@ -210,128 +277,246 @@ export function Inventory<T extends Vehicle>({
         Restart the updated API and apply migration 005 to manage inventory.
       </section>
     );
+  if (!current && error)
+    return (
+      <section role="alert">
+        Unable to load inventory. {error}
+        {reload}
+        {status}
+      </section>
+    );
   if (!current)
     return (
-      <>
+      <div className="fleet">
+        {(demo || !writable) && <h1>Inventory</h1>}
+        {!demo && writable && (
+          <Intake
+            canDemo={canDemo}
+            hasDemo={hasDemo}
+            busy={busy}
+            execute={add}
+            fetchSaved={() => api(path + "/importable")}
+            analyze={analyze}
+          />
+        )}
         {hasDemo && (
-          <div className="row stockbar">
-            <button
-              disabled={busy}
-              className={demo ? "alt" : ""}
-              onClick={() => changeView(false)}
-            >
-              My inventory
-            </button>
-            <button
-              disabled={busy}
-              className={demo ? "" : "alt"}
-              onClick={() => changeView(true)}
-            >
-              Demo inventory
-            </button>
-          </div>
-        )}
-        {demo ? (
-          <section>
-            <h2>Demo inventory</h2>
-            <p>
-              Simulated vehicles for practice. Changes persist separately from
-              your real stock.
-            </p>
-          </section>
-        ) : (
-          writable && (
-            <Intake
-              empty={!stock.length}
-              canDemo={canDemo}
-              hasDemo={hasDemo}
-              busy={busy}
-              execute={add}
-              fetchSaved={() => api(path + "/importable")}
-              analyze={analyze}
-            />
-          )
-        )}
-        {!!stock.length && (
-          <div className="metrics">
-            {stages.map((s) => (
-              <section key={s}>
-                <small>{s}</small>
-                <b>{stock.filter((v) => v.stage === s).length}</b>
-              </section>
+          <div className="switchStock">
+            {["My inventory", "Demo inventory"].map((name, i) => (
+              <button
+                key={name}
+                aria-pressed={demo === !!i}
+                disabled={busy}
+                onClick={() => changeView(!!i)}
+              >
+                {name}
+              </button>
             ))}
           </div>
         )}
-        <section>
-          <h2>Acquired vehicles {reload}</h2>
-          {status}
-          {!!stock.length && (
-            <div className="fields">
-              <label>
-                Search inventory
-                <input
-                  type="search"
-                  placeholder="VIN or description"
-                  value={search}
-                  onChange={(e) => find(e.target.value)}
-                />
-              </label>
-              <label>
-                Inventory stage
-                <select value={filter} onChange={(e) => stage(e.target.value)}>
-                  <option value="">All stages</option>
-                  {stages.map((s) => (
-                    <option key={s}>{s}</option>
+        {demo && !note && (
+          <p role="status">
+            Simulated vehicles for practice. Changes persist separately from
+            real inventory.
+          </p>
+        )}
+        {status}
+        <section className="fleetList">
+          <div className="fleetTools">
+            <h2>
+              {demo ? "Demo vehicles" : "Vehicles"} <span>{stock.length}</span>
+            </h2>
+            {!!stock.length && (
+              <>
+                <label className="fleetSearch">
+                  <Search />
+                  <input
+                    aria-label="Search inventory"
+                    type="search"
+                    placeholder="Search vehicle or VIN"
+                    value={search}
+                    onChange={(e) => find(e.target.value)}
+                  />
+                </label>
+                <select
+                  aria-label="Inventory stage"
+                  className="compactStage"
+                  value={filter}
+                  onChange={(e) => stage(e.target.value)}
+                >
+                  {["", ...stages, "Reserved"].map((s) => (
+                    <option key={s} value={s}>
+                      {s || "All stages"}
+                    </option>
                   ))}
                 </select>
-              </label>
+                <select
+                  aria-label="Sort inventory"
+                  value={sort}
+                  onChange={(e) => orderBy(e.target.value)}
+                >
+                  {["Newest first", "Oldest first", "Highest profit"].map(
+                    (k) => (
+                      <option key={k}>{k}</option>
+                    ),
+                  )}
+                </select>
+              </>
+            )}
+            {reload}
+          </div>
+          {!!stock.length && (
+            <div className="fleetFilters">
+              {["", ...stages, "Reserved"].map((s) => (
+                <button
+                  key={s}
+                  aria-pressed={s === filter}
+                  onClick={() => stage(s)}
+                >
+                  {s || "All stages"}
+                  <span>
+                    {s
+                      ? stock.filter(
+                          (v) => (v.reserved ? "Reserved" : v.stage) === s,
+                        ).length
+                      : stock.length}
+                  </span>
+                </button>
+              ))}
             </div>
           )}
           {!stock.length ? (
-            <p>
-              {writable
-                ? "Record an acquired vehicle using the options above."
-                : "No vehicles yet. An owner or buyer can add inventory."}
-            </p>
-          ) : !matches.length ? (
-            <p>No matching vehicles.</p>
-          ) : (
-            <p>Select a vehicle name to reopen its original evaluation.</p>
-          )}
-          {matches.map((v) => (
-            <div key={v.vehicle_id} className="stockrow">
-              <button className="item" disabled={busy} onClick={() => open(v)}>
-                <span>
-                  {v.inputs.description || v.inputs.vin}
-                  <small>
-                    {v.inputs.vin} · {v.inputs.title} · {v.age_days} days in
-                    stock
-                  </small>
-                </span>
-                <span>
-                  {money(v.revised_profit)}
-                  <small>Projected profit</small>
-                </span>
-              </button>
-              <div className="row">
-                <em>{v.reserved ? "Reserved" : v.stage}</em>
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    select(v.vehicle_id);
-                    choose(
-                      v.stage === "Ready for sale" ? "expense" : "inspection",
-                    );
-                    notify("");
-                  }}
-                >
-                  Manage vehicle
-                </button>
-              </div>
+            <div className="emptyStock">
+              <CarFront />
+              <h3>
+                {writable ? "Your inventory is empty" : "No vehicles yet"}
+              </h3>
+              <p>
+                {writable
+                  ? "Record an acquired vehicle using the options above."
+                  : "An owner or buyer can add inventory."}
+              </p>
             </div>
-          ))}
+          ) : !matches.length ? (
+            <div className="emptyStock">
+              <p>No matching vehicles.</p>
+              <button
+                className="alt"
+                onClick={() => {
+                  find("");
+                  stage("");
+                }}
+              >
+                <X />
+                Clear filters
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="stockHead" aria-hidden="true">
+                <span>Vehicle</span>
+                <span>Status</span>
+                <span>Investment</span>
+                <span>Projected profit</span>
+                <span>Actions</span>
+              </div>
+              {matches.map((v) => {
+                const canSell =
+                  writable &&
+                  !demo &&
+                  !v.reserved &&
+                  v.stage === "Ready for sale";
+                return (
+                  <article key={v.vehicle_id} className="stockrow">
+                    <button
+                      className="carName"
+                      disabled={busy}
+                      onClick={() => manage(v)}
+                    >
+                      <Cover
+                        api={api}
+                        key={v.cover_id || "default"}
+                        src={
+                          v.cover_id
+                            ? path +
+                              "/" +
+                              v.vehicle_id +
+                              "/studio/assets/" +
+                              v.cover_id +
+                              "?thumbnail=true"
+                            : undefined
+                        }
+                      />
+                      <span>
+                        {v.inputs.description || "Vehicle"}
+                        <small>{v.inputs.vin}</small>
+                        <small>
+                          {v.inputs.title} title · {v.age_days}{" "}
+                          {v.age_days === 1 ? "day" : "days"} in stock
+                        </small>
+                      </span>
+                    </button>
+                    <span
+                      className="stockStage"
+                      data-stage={v.reserved ? "Reserved" : v.stage}
+                    >
+                      {v.reserved ? "Reserved" : v.stage}
+                    </span>
+                    <span className="stockFigure">
+                      <small>Investment</small>
+                      {money(v.revised_investment)}
+                    </span>
+                    <span
+                      className={
+                        "stockFigure " +
+                        (v.revised_profit < 0 ? "negative" : "positive")
+                      }
+                    >
+                      <small>Projected profit</small>
+                      {money(v.revised_profit)}
+                    </span>
+                    <div className="vehicleActions">
+                      <button disabled={busy} onClick={() => manage(v)}>
+                        Manage vehicle
+                      </button>
+                      {canSell && (
+                        <button
+                          className="saleLink"
+                          disabled={busy}
+                          onClick={() => startSale(v.vehicle_id)}
+                        >
+                          Start sale
+                        </button>
+                      )}
+                      <div className="quickLinks">
+                        <button
+                          className="fileLink"
+                          title="Documents, photos and listing"
+                          disabled={busy}
+                          onClick={() => manage(v, true)}
+                        >
+                          <Camera />
+                          Files
+                        </button>
+                        <button
+                          className="fileLink"
+                          disabled={busy}
+                          onClick={() => open(v)}
+                        >
+                          Evaluation
+                          <ArrowUpRight />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+              <div className="fleetFoot">
+                Showing {matches.length} of {stock.length} vehicles
+              </div>
+            </>
+          )}
         </section>
-      </>
+      </div>
     );
   const v = current;
   if (studio)
@@ -346,7 +531,17 @@ export function Inventory<T extends Vehicle>({
         busy={busy}
         lock={lock}
         writable={writable}
-        back={() => displayStudio(false)}
+        coverChanged={(cover_id) =>
+          replace(
+            all.map((row) =>
+              row.vehicle_id === id ? { ...row, cover_id } : row,
+            ),
+          )
+        }
+        back={() => {
+          displayStudio(false);
+          window.scrollTo(0, 0);
+        }}
       />
     );
   return (

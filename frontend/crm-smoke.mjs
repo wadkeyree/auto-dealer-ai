@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-smoke.mjs";
 import assert from "node:assert/strict";
 
 export async function crmChecks(page) {
@@ -15,7 +16,7 @@ export async function crmChecks(page) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
-  await page.getByRole("button", { name: "CRM", exact: true }).click();
+  await navigate(page, "CRM");
   await wait("No leads yet.");
   await click("New lead");
   await label("Customer name").fill("Demo Prospect");

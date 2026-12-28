@@ -154,6 +154,8 @@ def test_vehicle_assets(unit):
     assert client.post(path+"/order",json=photos[:1]).status_code==409
     assert client.post(path+"/order",json=photos[::-1]).status_code==200
     assert [x["id"] for x in client.get(path).json()["assets"] if x["kind"]=="photo"]==photos[::-1]
+    stock_url=path.split("/inventory")[0]+"/inventory"
+    assert client.get(stock_url).json()[0]["cover_id"]==photos[-1]
     assert client.post(url+"/remove").status_code==200
     assert client.get(url).status_code==404
     viewer=str(uuid4())

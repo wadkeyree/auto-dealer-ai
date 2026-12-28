@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-smoke.mjs";
 import { catalogChecks } from "./catalog-smoke.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -10,7 +11,7 @@ export async function salesChecks(page) {
   const label = (name) => page.locator(".sales").getByLabel(name);
   const wait = (t) => page.getByText(t, { exact: true }).first().waitFor();
   const yes = () => page.once("dialog", (d) => d.accept());
-  await click("Inventory");
+  await navigate(page, "Inventory");
   await click("Manage vehicle");
   await page.getByLabel("Inspector or shop").fill("Fixture");
   await page.getByLabel("Inspection result").selectOption("pass");
@@ -20,8 +21,19 @@ export async function salesChecks(page) {
   yes();
   await click("Mark ready for sale");
   await page.getByRole("button", { name: "Reopen vehicle" }).waitFor();
+  await navigate(page, "Inventory");
+  await click("Start sale");
+  assert(
+    (
+      await page
+        .getByLabel("Sale vehicle")
+        .locator("option:checked")
+        .textContent()
+    ).includes("Manual Honda"),
+  );
+  await click("All deals");
   await catalogChecks(page);
-  await click("Sales");
+  await navigate(page, "Sales");
   await wait("No matching deals.");
   async function begin() {
     await click("New deal");
@@ -99,23 +111,27 @@ export async function salesChecks(page) {
   yes();
   await click("Reserve vehicle");
   await page.getByText(/· Reserved ·/).waitFor();
-  await click("Inventory");
-  await wait("Reserved");
-  await click("Sales");
+  await navigate(page, "Inventory");
+  await page.locator('.stockrow .stockStage[data-stage="Reserved"]').waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Start sale" }).count(),
+    0,
+  );
+  await navigate(page, "Sales");
   await label("Deal status").selectOption("Reserved");
   await click(/Demo Customer/);
   yes();
   await click("Complete sale");
   await wait("Recorded gross profit");
-  await click("Inventory");
+  await navigate(page, "Inventory");
   await page.getByText(/Record an acquired/).waitFor();
-  await click("CRM");
+  await navigate(page, "CRM");
   await labelCRM();
   async function labelCRM() {
     await page.getByLabel("Filter by stage").selectOption("Won");
     await page.locator(".crm .item").nth(1).waitFor();
   }
-  await click("Sales");
+  await navigate(page, "Sales");
   await label("Deal status").selectOption("Completed");
   await click(/Demo Customer/);
   await wait("Recorded gross profit");

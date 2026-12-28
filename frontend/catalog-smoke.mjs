@@ -1,9 +1,10 @@
+import { navigate } from "./navigation-smoke.mjs";
 import assert from "node:assert/strict";
 export async function catalogChecks(page) {
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
   const yes = () => page.once("dialog", (d) => d.accept());
-  await click("Showroom");
+  await navigate(page, "Showroom");
   await click("Refresh showroom");
   await page.getByText("Refreshed.", { exact: true }).waitFor();
   yes();

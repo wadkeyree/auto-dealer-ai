@@ -196,7 +196,12 @@ functions. Public VIN and model recall lookups still use NHTSA.
 Restart the demo with `./scripts/demo.sh` to migrate. For standalone use,
 run `alembic upgrade head` from backend before restarting FastAPI.
 
-Start in **Inventory**. Owners and buyers can choose **Add vehicle** to
+The workspace opens on **Inventory** after sign-in and when you switch
+dealerships. Use the sidebar (or **Menu** on smaller screens) to open
+**Dashboard**, start a new evaluation or switch workflows. Team, theme
+and sign-out controls are at the bottom of the menu.
+
+Owners and buyers can choose **Add vehicle** to
 record an existing vehicle and its original acquisition date, or **Import
 from acquisition** to select a saved manual deal. The import list excludes
 vehicles already in stock and includes eligible snapshots beyond the latest
@@ -210,10 +215,13 @@ persist in the same local dealership, are labeled in Saved and excluded from
 the real dashboard vehicle count. Loading again through the API skips existing
 sample VINs and preserves their work history.
 
-1. In Inventory search by VIN or
-   description, filter by stage, then choose **Manage vehicle**. The vehicle
-   name opens the original analysis. Days in stock count full elapsed days
-   since intake, not the evaluation date.
+1. Search by VIN or description, filter by stage and sort by intake date
+   or projected profit. Select the vehicle name or **Manage vehicle** to
+   open its work history. **Files** opens documents, photos and the listing.
+   **Evaluation** opens the original analysis. Owners and buyers can choose
+   **Start sale** on an unreserved, sale-ready vehicle in **My inventory**
+   to open a new order with that vehicle selected. Days in stock count full
+   elapsed days since intake.
 2. Record inspection findings, inspector and outcome. Optionally attach one
    PDF per inspection (5 MiB maximum). Reports are stored in PostgreSQL and
    downloaded separately by dealership members. Use trusted test documents

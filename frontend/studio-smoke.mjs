@@ -84,11 +84,18 @@ export async function studioChecks(page, reverse, pdf) {
   await click("Later first.png");
   await wait("Cover · Interior · second.png");
   if (!reverse) {
+    // Keep the drag endpoints on screen together. Narrow screens stack the cards.
+    const previous = page.viewportSize();
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await page.locator(".sidePanel").waitFor();
+    const cards = page.locator('.gallery article[draggable="true"]');
+    await cards.last().locator("img").waitFor();
     await page
-      .locator(".gallery article")
-      .last()
-      .dragTo(page.locator(".gallery article").first());
+      .locator(".gallery")
+      .evaluate((gallery) => gallery.scrollIntoView({ block: "center" }));
+    await cards.last().dragTo(cards.first(), { steps: 12 });
     await wait("Cover · Interior · third.png");
+    await page.setViewportSize(previous);
   }
   const image = page.waitForEvent("download");
   await click("Download first.png");

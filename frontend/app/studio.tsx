@@ -79,7 +79,7 @@ function Photo({ api, path, name }: { api: Api; path: string; name: string }) {
   }, [api, path]);
   if (!url) return <span>Loading photo…</span>;
   if (url === "error") return <span>Photo unavailable</span>;
-  return <img src={url} alt={name} />;
+  return <img src={url} alt={name} draggable={false} />;
 }
 type Props = {
   api: Api;
@@ -92,6 +92,7 @@ type Props = {
   busy: boolean;
   lock: (b: boolean) => void;
   back: () => void;
+  coverChanged: (id: string | null) => void;
 };
 export function Studio(props: Props) {
   const { api, path, back } = props;
@@ -124,9 +125,14 @@ function Editor({
   busy,
   lock,
   back,
+  coverChanged,
   initial,
 }: Props & { initial: Data }) {
-  const [assets, replace] = useState(initial.assets);
+  const [assets, setAssets] = useState(initial.assets);
+  function replace(next: Asset[]) {
+    setAssets(next);
+    coverChanged(next.find((asset) => asset.kind === "photo")?.id ?? null);
+  }
   const [tab, view] = useState("Documents");
   const [notice, notify] = useState("");
   const [review, advise] = useState<{ id: string; text: string }>();

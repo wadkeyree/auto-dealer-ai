@@ -167,8 +167,10 @@ break-even sale. Deterministic checks run regardless of AI status.
 
 GET /api/v1/dealerships/{id}/inventory now includes vehicle_id, stage,
 age_days, events, open_orders, repair_budget, repair_spend, outstanding,
-projected_repairs, expenses, revised_investment and revised_profit. The
-original inputs and result remain the acquisition snapshot.
+projected_repairs, expenses, revised_investment, revised_profit and cover_id.
+The optional cover_id identifies the first ordered photo for authenticated
+thumbnail requests. The original inputs and result remain the acquisition
+snapshot.
 
 Under /api/v1/dealerships/{id}/inventory/{vehicle_id}, POST /work appends a
 typed event for an owner or buyer. Send revision equal to the current event

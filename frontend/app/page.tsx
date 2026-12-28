@@ -1,19 +1,12 @@
 "use client";
+import { Sidebar } from "./sidebar";
 import { Auth0Provider, useAuth0 } from "@auth0/auth0-react";
 import { useEffect, useState, useCallback } from "react";
 import {
-  FileText,
-  ChartNoAxesCombined,
-  LayoutDashboard,
-  Settings,
-  Columns2,
-  Warehouse,
   CarFront,
   Moon,
   Sun,
   ScanLine,
-  History,
-  Plus,
   Sparkles,
   LogOut,
   Users,
@@ -28,7 +21,7 @@ import { ManageTeam } from "./team";
 import { Titles } from "./titles";
 import { Opportunities } from "./opportunities";
 import { Operations } from "./operations";
-import { ListChecks, ScrollText, Store, BookOpen } from "lucide-react";
+
 import { Sales } from "./sales";
 import { CRM } from "./crm";
 import { Inventory, StockInfo } from "./inventory";
@@ -260,45 +253,55 @@ function Workspace({
       msg((e as Error).message);
     }
   }
+  const picker = (
+    <select
+      aria-label="Dealership"
+      value={id}
+      onChange={(e) => {
+        select(e.target.value);
+        msg("");
+      }}
+    >
+      {dealers.map((d) => (
+        <option key={d.id} value={d.id}>
+          {d.name} · {d.access}
+        </option>
+      ))}
+    </select>
+  );
+  const tools = (
+    <>
+      <button
+        className="icon"
+        title="Team"
+        onClick={() => {
+          toggle(!team);
+          window.scrollTo(0, 0);
+          msg("");
+        }}
+      >
+        <Users />
+        Team
+      </button>
+      <button className="icon" title="Theme" onClick={() => theme(!dark)}>
+        {dark ? <Sun /> : <Moon />}Theme
+      </button>
+      <button className="icon" title="Sign out" onClick={logout}>
+        <LogOut />
+        Sign out
+      </button>
+    </>
+  );
   return (
-    <div className={dark ? "dark" : ""}>
-      <header>
-        {brand}
-        <div className="row">
-          {!!dealers.length && (
-            <select
-              aria-label="Dealership"
-              value={id}
-              onChange={(e) => {
-                select(e.target.value);
-                msg("");
-              }}
-            >
-              {dealers.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name} · {d.access}
-                </option>
-              ))}
-            </select>
-          )}
-          <button
-            className="icon"
-            title="Team"
-            onClick={() => {
-              toggle(!team);
-              msg("");
-            }}
-          >
-            <Users />
-          </button>
-          <button className="icon" title="Theme" onClick={() => theme(!dark)}>
-            {dark ? <Sun /> : <Moon />}
-          </button>
-          <button className="icon" title="Sign out" onClick={logout}>
-            <LogOut />
-          </button>
-        </div>
-      </header>
+    <div
+      className={(dark ? "dark " : "") + (dealer ? "workspace" : "onboarding")}
+    >
+      {!dealer && (
+        <header>
+          {brand}
+          <div className="row">{tools}</div>
+        </header>
+      )}
       <main>
         {message && <p role="status">{message}</p>}
         {team && (
@@ -352,12 +355,36 @@ function Workspace({
             )}
           </section>
         )}
-        {dealer && <Desk key={id} api={api} dealer={dealer} />}
+        {dealer && (
+          <Desk
+            key={id}
+            api={api}
+            dealer={dealer}
+            picker={picker}
+            tools={tools}
+            hideTeam={() => {
+              toggle(false);
+              msg("");
+            }}
+          />
+        )}
       </main>
     </div>
   );
 }
-function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
+function Desk({
+  api,
+  dealer,
+  picker,
+  tools,
+  hideTeam,
+}: {
+  api: Api;
+  dealer: Dealer;
+  picker: React.ReactNode;
+  tools: React.ReactNode;
+  hideTeam: () => void;
+}) {
   const path = "/dealerships/" + dealer.id;
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [lots, setLots] = useState<Lot[]>([]);
@@ -373,7 +400,18 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
   const [review, report] = useState<Review>();
   const [note, notify] = useState("");
   const [busy, lock] = useState(false);
-  const [tab, view] = useState("Dashboard");
+  const [tab, setTab] = useState("Inventory");
+  const [inventoryKey, resetInventory] = useState(0);
+  const [saleVehicle, setSaleVehicle] = useState("");
+  function view(name: string) {
+    setSaleVehicle("");
+    setTab(name);
+    hideTeam();
+    if (tab !== name) window.scrollTo(0, 0);
+  }
+  const [loadingStock, stockLoading] = useState(true);
+  const [stockError, stockFailure] = useState("");
+
   const [vehicle, identify] = useState<Vehicle>();
   const [editing, edit] = useState<Values>({});
   const [defaults, configure] = useState<Values>({});
@@ -387,7 +425,8 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
   useEffect(() => {
     api<(Snapshot & StockInfo)[]>(path + "/inventory")
       .then(inventory)
-      .catch((e) => notify(e.message));
+      .catch((e) => stockFailure(e.message))
+      .finally(() => stockLoading(false));
     api<Values>(path + "/terms")
       .then((v) => {
         const initial = unpack(v);
@@ -525,45 +564,28 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
       lock(false);
     }
   }
-  const tabs = [
-    "Dashboard",
-    "Analyze",
-    "Vehicle intelligence",
-    "Market value",
-    "Opportunities",
-    "Sample lots",
-    "Saved",
-    "Compare",
-    "Inventory",
-    "CRM",
-    "Sales",
-    "Titles",
-    ...(dealer.access === "owner"
-      ? ["Accounting", "Showroom", "Operations"]
-      : []),
-    "Assistant",
-    "Settings",
-  ];
-  const icons = [
-    LayoutDashboard,
-    Calculator,
-    ScanLine,
-    ChartNoAxesCombined,
-    ListChecks,
-    CarFront,
-    History,
-    Columns2,
-    Warehouse,
-    Users,
-    FileText,
-    ScrollText,
-    ...(dealer.access === "owner" ? [BookOpen, Store, ListChecks] : []),
-    Sparkles,
-    Settings,
-  ];
   const standalone = tab === "Vehicle intelligence";
-  if (startupError) return <section role="alert">{startupError}</section>;
-  if (!ready) return <p role="status">Loading dealer settings…</p>;
+  if (!ready)
+    return (
+      <>
+        <Sidebar
+          brand={brand}
+          picker={picker}
+          tools={tools}
+          owner={dealer.access === "owner"}
+          tab={tab}
+          count={0}
+          busy
+          newDraft={() => {}}
+          navigate={() => {}}
+        />
+        {startupError ? (
+          <section role="alert">{startupError}</section>
+        ) : (
+          <p role="status">Loading dealer settings…</p>
+        )}
+      </>
+    );
   const recent = history;
   const newDraft = () => {
     resetPanel((n) => n + 1);
@@ -576,33 +598,29 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
 
   return (
     <>
-      <div className="heading">
+      <Sidebar
+        brand={brand}
+        picker={picker}
+        tools={tools}
+        owner={dealer.access === "owner"}
+        tab={tab}
+        count={history.length}
+        busy={busy}
+        newDraft={newDraft}
+        navigate={(name) => {
+          notify("");
+          if (name === "Inventory") resetInventory((n) => n + 1);
+          view(name);
+        }}
+      />
+      <div
+        className={tab === "Inventory" ? "heading inventoryHeading" : "heading"}
+      >
         <div>
-          <small>{dealer.name} / WORKSPACE</small>
+          <small>{dealer.name}</small>
           <h1>{tab === "Analyze" ? "Purchase analyzer" : tab}</h1>
         </div>
-        <button disabled={busy || !ready} onClick={newDraft}>
-          <Plus />
-          New evaluation
-        </button>
       </div>
-      <nav>
-        {tabs.map((name, i) => (
-          <button
-            disabled={busy}
-            className={tab === name ? "active" : ""}
-            key={name}
-            onClick={() => {
-              notify("");
-              view(name);
-            }}
-          >
-            {icons.map((Icon, j) => (j === i ? <Icon key={j} /> : null))}
-            {name}
-            {name === "Saved" ? " (" + history.length + ")" : ""}
-          </button>
-        ))}
-      </nav>
       {(note || busy) && <p role="status">{busy ? "Working…" : note}</p>}
       <div hidden={tab !== "Market value"}>
         <Retail
@@ -697,6 +715,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
         />
       ) : tab === "Sales" ? (
         <Sales
+          initialVehicle={saleVehicle}
           path={path}
           stock={stock}
           access={dealer.access}
@@ -889,21 +908,36 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
           )}
         </section>
       ) : tab === "Inventory" ? (
-        <Inventory
-          stock={stock}
-          canDemo={dealer.demo_enabled}
-          analyze={() => view("Analyze")}
-          sync={async () =>
-            setHistory(await api<Snapshot[]>(path + "/evaluations"))
-          }
-          replace={inventory}
-          path={path + "/inventory"}
-          api={api}
-          writable={writable}
-          busy={busy}
-          lock={lock}
-          open={(x) => load(x.inputs, x.result.valuation, x.result.price_check)}
-        />
+        loadingStock ? (
+          <section role="status">Loading inventory…</section>
+        ) : (
+          <Inventory
+            key={inventoryKey}
+            error={stockError}
+            startSale={(id) => {
+              view("Sales");
+              setSaleVehicle(id);
+            }}
+            stock={stock}
+            canDemo={dealer.demo_enabled}
+            analyze={() => view("Analyze")}
+            sync={async () =>
+              setHistory(await api<Snapshot[]>(path + "/evaluations"))
+            }
+            replace={(rows) => {
+              stockFailure("");
+              inventory(rows);
+            }}
+            path={path + "/inventory"}
+            api={api}
+            writable={writable}
+            busy={busy}
+            lock={lock}
+            open={(x) =>
+              load(x.inputs, x.result.valuation, x.result.price_check)
+            }
+          />
+        )
       ) : tab === "Saved" ? (
         <section>
           <h2>Recent evaluations</h2>

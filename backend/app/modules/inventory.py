@@ -86,6 +86,9 @@ def summarize(vehicle):
 def list_stock(db, dealer_id, vehicle_id=None):
     rows = db.execute(text("""
         SELECT e.*, i.acquired_at,
+          (SELECT a.id FROM vehicle_assets a WHERE a.dealer_id=i.dealer_id
+             AND a.vehicle_id=i.vehicle_id AND a.kind='photo'
+             ORDER BY a.position,a.created_at,a.id LIMIT 1) AS cover_id,
           EXISTS(SELECT FROM deals WHERE dealer_id=i.dealer_id AND vehicle_id=i.vehicle_id AND status='Reserved') AS reserved,
           floor(extract(epoch from (now()-i.acquired_at))/86400)::int AS age_days,
           COALESCE((SELECT jsonb_agg(w.entry || jsonb_build_object(

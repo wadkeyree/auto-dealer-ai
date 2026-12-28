@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-smoke.mjs";
 import assert from "node:assert/strict";
 export async function operationsChecks(page, reverse) {
   const click = (name) =>
@@ -5,7 +6,7 @@ export async function operationsChecks(page, reverse) {
   const wait = (text) =>
     page.getByText(text, { exact: true }).first().waitFor();
   const yes = () => page.once("dialog", (d) => d.accept());
-  await click("CRM");
+  await navigate(page, "CRM");
   for (const name of ["North", "South"]) {
     await click("New lead");
     await page.getByLabel("Customer name").fill("Fixture " + name);
@@ -14,7 +15,7 @@ export async function operationsChecks(page, reverse) {
     await wait("Lead created");
     await click("Pipeline");
   }
-  await click("Operations");
+  await navigate(page, "Operations");
   await click("Refresh operations");
   await wait("Queue refreshed.");
   for (const k of ["Sales", "Bank", "Titles"])

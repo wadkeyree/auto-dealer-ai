@@ -1,3 +1,4 @@
+import { navigate, menu } from "./navigation-smoke.mjs";
 import { operationsChecks } from "./operations-smoke.mjs";
 import { titleChecks } from "./title-smoke.mjs";
 import { accountingChecks, inventoryChecks } from "./accounting-smoke.mjs";
@@ -31,22 +32,37 @@ try {
   }
   await page.goto(process.env.SMOKE_URL || "http://127.0.0.1:3137");
   await page.getByLabel("Demo token").fill(process.env.LOCAL_DEMO_TOKEN);
+  const filterStage = async (name) => {
+    const select = page.getByLabel("Inventory stage");
+    if (await select.isVisible())
+      await select.selectOption(name === "All stages" ? "" : name);
+    else
+      await page.locator(".fleetFilters").getByRole("button", { name }).click();
+  };
   const click = (name) => page.getByRole("button", { name }).first().click();
   await click("Open workspace");
   await page.getByLabel("Dealership").selectOption(process.env.SMOKE_DEALER);
-  if (reverse) await page.getByTitle("Theme").tap();
-  await click("Dashboard");
+  await page.getByRole("heading", { name: "Inventory", exact: true }).waitFor();
+  if (reverse) {
+    await page.getByRole("button", { name: "Open menu" }).tap();
+    await page.getByRole("button", { name: "Close menu" }).tap();
+    await menu(page);
+    await page.keyboard.press("Escape");
+    await menu(page);
+    await page.getByTitle("Theme").tap();
+  }
+  await navigate(page, "Dashboard");
   await page.getByText(/Save a manual evaluation/).waitFor();
-  await click("Inventory");
+  await navigate(page, "Inventory");
   await page.getByText(/Record an acquired/).waitFor();
-  await click(/^Sales$/);
+  await navigate(page, "Sales");
   await click("New deal");
   await click("Open inventory");
   await click("Import from acquisition");
   await page.getByText(/No eligible deals/).waitFor();
   await click("Go to analyzer");
   await page.getByPlaceholder("17-character VIN").waitFor();
-  await click("Vehicle intelligence");
+  await navigate(page, "Vehicle intelligence");
   await page.getByPlaceholder("17-character VIN").fill("1HGCM82633A004352");
   if (process.env.SMOKE_FIXTURE_VIN) {
     console.log("Using a simulated VIN response");
@@ -94,7 +110,7 @@ try {
     await page.getByPlaceholder("Enter or decode").inputValue(),
     /Accord/i,
   );
-  await click(/^Opportunities$/);
+  await navigate(page, "Opportunities");
   const template = page.waitForEvent("download");
   await page.getByText("Download CSV template").click();
   const head = await (
@@ -130,41 +146,41 @@ try {
     await page.getByPlaceholder("Enter or decode").inputValue(),
     "Car one",
   );
-  await click("Sample lots");
+  await navigate(page, "Sample lots");
   await click("Honda Accord");
   await click("Calculate scenarios");
   await page.locator(".summary b").getByText("$1,500").waitFor();
   await click("Review deal");
   await page.getByText("Acquisition review").waitFor();
-  await click("Assistant");
+  await navigate(page, "Assistant");
   await page.getByText(/Verify title history/).waitFor();
   await click("Open current deal");
   await click(/^Save$/);
   await page.getByText("Evaluation saved").waitFor();
-  if (reverse) await click("Theme");
+  if (reverse) await navigate(page, "Theme");
   await page.setViewportSize(reverse ? desktop : phone);
-  await click("Theme");
+  await navigate(page, "Theme");
   assert(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
-  await click("Saved");
+  await navigate(page, "Saved");
   await click("Honda Accord");
   assert.equal(
     await page.getByPlaceholder("17-character VIN").inputValue(),
     "1HGCM82633A004352",
   );
   await page.locator(".dark").waitFor();
-  await click("Theme");
+  await navigate(page, "Theme");
   await page.locator(".dark").waitFor({ state: "detached" });
-  if (reverse) await click("Theme");
-  await click("Sample lots");
+  if (reverse) await navigate(page, "Theme");
+  await navigate(page, "Sample lots");
   await click("Tesla Model 3");
   await click("Review deal");
   await page.getByText(/Confirm rebuild eligibility/).waitFor();
   await page.getByText(/Simulated history/).waitFor();
-  await click("New evaluation");
+  await navigate(page, "New evaluation");
   const vin = page.getByPlaceholder("17-character VIN");
   assert.equal(await vin.inputValue(), "");
   assert(await page.getByRole("button", { name: "Decode" }).isDisabled());
@@ -208,7 +224,7 @@ try {
     await page.getByText(/Retail benchmark attached/).waitFor();
     await click("Use retail estimate");
     assert.equal(await fields.nth(1).inputValue(), "13000.00");
-    await click("Market value");
+    await navigate(page, "Market value");
     page.once("dialog", (d) => d.accept());
     await click("Request retail price");
     await page.getByText(/daily lookup limit reached/).waitFor();
@@ -238,8 +254,8 @@ try {
   await click("Estimate value");
   await page.getByText(/Insufficient matches/).waitFor();
   await lastTitle.selectOption("clean");
-  await click("Dashboard");
-  await click("Market value");
+  await navigate(page, "Dashboard");
+  await navigate(page, "Market value");
   assert.equal(await source.nth(2).inputValue(), "Stock 2");
   await click("Estimate value");
   await panel.getByText("$14,600.00").waitFor();
@@ -268,24 +284,30 @@ try {
   assert(
     (await page.locator(".summary:visible").innerText()).includes("$14,265"),
   );
-  await click("Compare");
+  await navigate(page, "Compare");
   await page.getByRole("checkbox").first().check();
   await page.getByRole("checkbox").last().check();
   await page.locator("td").getByText("$14,065").waitFor();
   await page.getByRole("checkbox").first().uncheck();
-  await click("Dashboard");
+  await navigate(page, "Dashboard");
   await click("Manual Honda");
   assert.equal(await fields.nth(8).inputValue(), "5");
-  await click("Saved");
+  await navigate(page, "Saved");
   page.once("dialog", (d) => d.dismiss());
   await click("Record acquisition");
   page.once("dialog", (d) => d.accept());
   await click("Record acquisition");
   await page.getByText("Added to inventory").waitFor();
+  await click("Files");
+  await page.getByRole("button", { name: "Back to vehicle" }).click();
+  await click("All inventory");
+  await click("Manual Honda");
+  await click("All inventory");
   await page.getByLabel("Search inventory").fill("not-a-vin");
   await page.getByText("No matching vehicles.").waitFor();
+  await click("Clear filters");
   await page.getByLabel("Search inventory").fill("1HGCM");
-  await page.getByLabel("Inventory stage").selectOption("Needs inspection");
+  await filterStage("Needs inspection");
   await click("Manage vehicle");
   const signOff = page.getByRole("button", { name: "Mark ready for sale" });
   assert(await signOff.isDisabled());
@@ -317,6 +339,9 @@ try {
   const { readFile } = await import("node:fs/promises");
   assert.deepEqual(await readFile(await (await file).path()), pdf);
   await studioChecks(page, reverse, pdf);
+  await click("All inventory");
+  await page.locator(".stockrow .carTile img").waitFor();
+  await click("Manage vehicle");
   await click(/^Repair order$/);
   await page.getByLabel("Work description").fill("Replace bumper");
   await page.getByLabel("Estimated cost ($)").fill("950");
@@ -353,8 +378,9 @@ try {
   await click("Refresh");
   await page.getByText("Inventory refreshed").waitFor();
   await click("All inventory");
-  await page.getByLabel("Inventory stage").selectOption("Ready for sale");
-  await click("Manual Honda");
+  await filterStage("Ready for sale");
+  await page.locator(".stockrow .carTile img").waitFor();
+  await click(/^Evaluation$/);
   await fields.nth(1).fill("100");
   await click("Calculate scenarios");
   await page
@@ -368,7 +394,7 @@ try {
     await page.getByText("Evaluation saved").waitFor();
   }
   await crmChecks(page);
-  await click("Compare");
+  await navigate(page, "Compare");
   const boxes = page.getByRole("checkbox");
   await boxes.nth(0).check();
   await boxes.nth(1).check();
@@ -376,21 +402,21 @@ try {
   assert.equal(await page.locator("thead th").count(), 4);
   await boxes.nth(0).uncheck();
   assert(await boxes.nth(2).isEnabled());
-  await click("Settings");
+  await navigate(page, "Settings");
   const settings = ["2.25", "1.11", "20", "8.5", "14", "550"];
   await page.getByPlaceholder("Dealer-entered schedule").fill("West");
   for (const [i, v] of settings.entries()) await fields.nth(i).fill(v);
   await click("Save defaults");
   await page.getByText(/Defaults saved/).waitFor();
-  await click("New evaluation");
+  await navigate(page, "New evaluation");
   await page.locator(".advanced summary").click();
   assert.equal(await page.getByLabel("Buyer fee (%)").inputValue(), "2.25");
-  await click("Analyze");
-  await click("Team");
+  await navigate(page, "Analyze");
+  await navigate(page, "Team");
   await click("Invite buyer");
   await page.getByText(/Single-use invitation/).waitFor();
-  await click("Team");
-  await click("Team");
+  await navigate(page, "Team");
+  await navigate(page, "Team");
   await page.getByText("Manage staff and invitations").click();
   await click("Refresh team");
   await page.getByText("Team refreshed.").waitFor();
@@ -416,7 +442,7 @@ try {
   await page.getByPlaceholder("Invitation code").fill(code);
   await click("Join by code");
   await message.waitFor({ state: "hidden" });
-  await click("Team");
+  await navigate(page, "Team");
   await page.getByPlaceholder("Invitation code").fill(code);
   await click("Join by code");
   await page.getByText(/Invalid or expired invitation/).waitFor();
@@ -425,9 +451,10 @@ try {
     .fill("Browser " + process.env.SMOKE_DEALER);
   await click("Create dealership");
   await page
-    .getByText("Browser " + process.env.SMOKE_DEALER + " / WORKSPACE")
-    .waitFor();
-  await click("Inventory");
+    .locator("select[aria-label=Dealership] option:checked")
+    .filter({ hasText: "Browser " + process.env.SMOKE_DEALER })
+    .waitFor({ state: "attached" });
+  await navigate(page, "Inventory");
   await click("Add vehicle");
   await click("Cancel");
   await click("Add vehicle");
@@ -451,24 +478,58 @@ try {
   await click("Manage vehicle");
   await revised.getByText("$2,700.00").waitFor();
   await click("All inventory");
-  await click("Owned Tesla");
+  await click(/^Evaluation$/);
   await vin.fill("1HGCM82633A004352");
   await page.getByPlaceholder("Enter or decode").fill("Imported sedan");
   await click(/^Save$/);
   await page.getByText("Evaluation saved").waitFor();
-  await click("Inventory");
+  await navigate(page, "Inventory");
   await click("Import from acquisition");
   page.once("dialog", (d) => d.accept());
   await click("Imported sedan");
   await page.getByText("Vehicle added to inventory").waitFor();
   assert.equal(await page.locator(".stockrow").count(), 2);
+  if (process.env.UI_CAPTURE)
+    await page.screenshot({
+      path: "/private/tmp/stock" + page.viewportSize().width + ".png",
+    });
+  for (const order of ["Oldest first", "Highest profit", "Newest first"])
+    await page.getByLabel("Sort inventory").selectOption(order);
   page.once("dialog", (d) => d.dismiss());
   await click("Load demo inventory");
   page.once("dialog", (d) => d.accept());
   await click("Load demo inventory");
   await page.getByText(/Demo inventory loaded/).waitFor();
   assert.equal(await page.locator(".stockrow").count(), 4);
-  await page.getByLabel("Inventory stage").selectOption("In repair");
+  if (process.env.UI_CAPTURE)
+    await page.screenshot({
+      path: "/private/tmp/demo" + page.viewportSize().width + ".png",
+    });
+  const models = ["Camry", "CR-V", "F-150", "CX-5"];
+  const visibleModels = async () =>
+    (await page.locator(".stockrow").allTextContents()).map((text) =>
+      models.find((model) => text.includes(model)),
+    );
+  for (const [stage, expected] of [
+    ["Needs inspection", ["Camry"]],
+    ["In repair", ["CR-V"]],
+    ["Awaiting sign-off", ["F-150"]],
+    ["Ready for sale", ["CX-5"]],
+    ["Reserved", []],
+    ["All stages", models],
+  ]) {
+    await filterStage(stage);
+    assert.deepEqual(await visibleModels(), expected, stage);
+  }
+  for (const [order, expected] of [
+    ["Oldest first", [...models].reverse()],
+    ["Highest profit", ["Camry", "CX-5", "CR-V", "F-150"]],
+    ["Newest first", models],
+  ]) {
+    await page.getByLabel("Sort inventory").selectOption(order);
+    assert.deepEqual(await visibleModels(), expected, order);
+  }
+  await filterStage("In repair");
   await click("Manage vehicle");
   await page
     .getByText(/Replace bumper and headlamp/)
@@ -484,18 +545,19 @@ try {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
-  await click("Dashboard");
+  await navigate(page, "Dashboard");
   assert.equal(await page.locator(".metrics b").first().innerText(), "2");
   for (const role of ["BUYER", "VIEWER"]) {
     await page
       .getByLabel("Dealership", { exact: true })
       .selectOption(process.env["SMOKE_" + role]);
-    await click(/^CRM$/);
+    await navigate(page, "CRM");
     await page.getByText("No leads yet.").waitFor();
     assert.equal(
       await page.getByRole("button", { name: "New lead" }).count(),
       role === "BUYER" ? 1 : 0,
     );
+    await menu(page);
     assert.equal(
       await page.getByRole("button", { name: "Accounting" }).count(),
       0,
@@ -505,7 +567,7 @@ try {
         await page.getByRole("button", { name, exact: true }).count(),
         0,
       );
-    await click("Titles");
+    await navigate(page, "Titles");
     await page
       .getByText(/In stock/)
       .first()
@@ -514,7 +576,7 @@ try {
       await page.getByRole("button", { name: "Upload title PDF" }).count(),
       role === "VIEWER" ? 0 : 1,
     );
-    await click(/^Sales$/);
+    await navigate(page, "Sales");
     await page.getByText("No matching deals.").waitFor();
     assert.equal(
       await page.getByRole("button", { name: "New deal" }).count(),
@@ -525,9 +587,9 @@ try {
       await page.getByLabel("Sale vehicle").selectOption({ index: 1 });
       await click("Open CRM");
     }
-    await click("Settings");
+    await navigate(page, "Settings");
     await page.getByText(/Only owners/).waitFor();
-    await click("Inventory");
+    await navigate(page, "Inventory");
     await page.getByRole("button", { name: "Manage vehicle" }).waitFor();
     assert.equal(
       await page.getByRole("button", { name: "Add vehicle" }).count(),
@@ -568,12 +630,12 @@ try {
       role === "VIEWER",
     );
     await click("Back to vehicle");
-    await click("Analyze");
+    await navigate(page, "Analyze");
     if (role === "VIEWER")
       await page.getByText("Read-only membership").waitFor();
     else await page.getByRole("button", { name: "Review deal" }).waitFor();
   }
-  await click("Assistant");
+  await navigate(page, "Assistant");
   await page.getByText(/Review requires buyer/).waitFor();
   await page.reload();
   await page.getByLabel("Demo token").fill(process.env.LOCAL_DEMO_TOKEN);
@@ -581,10 +643,10 @@ try {
   await page
     .getByLabel("Dealership", { exact: true })
     .selectOption(process.env.SMOKE_DEALER);
-  await click(/^CRM$/);
+  await navigate(page, "CRM");
   await page.locator(".crm .item").first().waitFor();
   assert.equal(await page.locator(".crm .item").count(), 2);
-  await click("Inventory");
+  await navigate(page, "Inventory");
   await click("Manage vehicle");
   await revised.getByText("$580.00").waitFor();
   await click("Documents, photos & listing");
@@ -608,7 +670,7 @@ try {
   await revised.getByText("$310.00").waitFor();
   assert(await signOff.isDisabled());
   await click("All inventory");
-  await click("Manual Honda");
+  await click(/^Evaluation$/);
   await click("Review comparables");
   if (reverse) {
     await page.getByRole("button", { name: "Use retail estimate" }).waitFor();
@@ -617,10 +679,10 @@ try {
   }
   assert.equal(await source.nth(2).inputValue(), "Stock 2");
   assert.equal(await panel.getByLabel("Price type").inputValue(), "sold");
-  await click("Analyze");
+  await navigate(page, "Analyze");
   await fields.nth(1).fill("12000");
   await page.getByText(/Dealer sale median/).waitFor({ state: "hidden" });
-  await click("Settings");
+  await navigate(page, "Settings");
   await page.getByLabel("Buyer fee (%)").waitFor();
   assert.equal(await page.getByLabel("Buyer fee (%)").inputValue(), "2.25");
   assert.equal(
@@ -634,17 +696,17 @@ try {
   await accountingChecks(page);
   await titleChecks(page, pdf);
   await operationsChecks(page, reverse);
-  await click(/^Showroom$/);
+  await navigate(page, "Showroom");
   await page.getByText(/Second visitor/).click();
   await click("Create website lead");
   await page.getByText(/Website inquiries · 0/).waitFor();
-  await click(/^CRM$/);
+  await navigate(page, "CRM");
   await page.getByRole("button", { name: /Second visitor/ }).click();
   await page
     .getByText("Can you confirm availability?", { exact: true })
     .waitFor();
 
-  await click("Settings");
+  await navigate(page, "Settings");
   await page.getByText("Provider usage and limits").click();
   await click("Refresh usage");
   await page.getByText("Usage refreshed.").waitFor();
@@ -659,7 +721,7 @@ try {
   await page.getByText("Usage refreshed.").waitFor();
   assert.equal(await ai.inputValue(), "0");
   assert.deepEqual(errors, []);
-  await click("Sign out");
+  await navigate(page, "Sign out");
   await page.getByLabel("Demo token").waitFor();
   console.log("Desktop and phone checks passed");
 } finally {

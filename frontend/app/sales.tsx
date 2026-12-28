@@ -177,6 +177,7 @@ function Breakdown({ sheet: s, deal }: { sheet: Sheet; deal?: Deal }) {
   );
 }
 export function Sales({
+  initialVehicle,
   path,
   api,
   stock,
@@ -186,6 +187,7 @@ export function Sales({
   reload,
   navigate,
 }: {
+  initialVehicle: string;
   path: string;
   api: <T>(url: string, body?: object) => Promise<T>;
   stock: Stock[];
@@ -197,8 +199,8 @@ export function Sales({
 }) {
   const [book, setBook] = useState<Book>();
   const [crm, customers] = useState<Pipeline>();
-  const [id, select] = useState("");
-  const [car, pick] = useState("");
+  const [id, select] = useState(initialVehicle ? "new" : "");
+  const [car, pick] = useState(initialVehicle);
   const [trade, toggle] = useState(false);
   const [finance, loan] = useState(false);
   const [sheet, preview] = useState<Sheet>();

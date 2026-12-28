@@ -1,3 +1,4 @@
+import { navigate } from "./navigation-smoke.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 export async function accountingChecks(page) {
@@ -18,7 +19,7 @@ export async function accountingChecks(page) {
       route.fulfill({ status: 503, json: { detail: "Temporary failure" } }),
     { times: 1 },
   );
-  await click("Accounting");
+  await navigate(page, "Accounting");
   await page.getByRole("button", { name: "Retry", exact: true }).press("Enter");
   await check("Net income", "$4,000.00");
   await check("Paid inventory", "$0.00");
@@ -80,8 +81,8 @@ export async function accountingChecks(page) {
   await label("Reference or memo").fill("=Office");
   await click("Post payment");
   await check("Net income", "$3,874.50");
-  await click("Dashboard");
-  await click("Accounting");
+  await navigate(page, "Dashboard");
+  await navigate(page, "Accounting");
   await check("Closing cash", "$574.50");
   await label("From date").fill("2025-01-01");
   await check("Opening cash", "-$125.50");
@@ -166,7 +167,7 @@ export async function accountingChecks(page) {
 }
 
 export async function inventoryChecks(page) {
-  await page.getByRole("button", { name: "Accounting", exact: true }).click();
+  await navigate(page, "Accounting");
   const area = page.locator(".books");
   const label = (name) => area.getByLabel(name);
   const check = async (k, v) =>

@@ -1,21 +1,20 @@
+import { navigate } from "./navigation-smoke.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 export async function titleChecks(page, pdf) {
   const click = (name) =>
     page.getByRole("button", { name, exact: typeof name === "string" }).click();
-  await click("Titles");
+  await navigate(page, "Titles");
   await click("Refresh titles");
   await page.getByText("Title records refreshed.").waitFor();
   await page.getByLabel("Find title by VIN").fill("zzz");
   await page.getByText("No matching vehicles.").waitFor();
   await page.getByLabel("Find title by VIN").fill("1hgcm");
-  await page
-    .getByLabel("Title PDF", { exact: true })
-    .setInputFiles({
-      name: "record.pdf",
-      mimeType: "application/pdf",
-      buffer: pdf,
-    });
+  await page.getByLabel("Title PDF", { exact: true }).setInputFiles({
+    name: "record.pdf",
+    mimeType: "application/pdf",
+    buffer: pdf,
+  });
   await click("Upload title PDF");
   await page.getByText("Title PDF uploaded.").waitFor();
   const ev = page.waitForEvent("download");
