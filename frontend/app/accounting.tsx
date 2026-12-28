@@ -14,6 +14,10 @@ type Entry = {
   posted_at?: string;
 };
 type Books = {
+  trades: Record<
+    string,
+    { vin: string; value: number; received: string; resale: string | null }
+  >;
   bank: {
     id: string;
     day: string;
@@ -33,6 +37,7 @@ type Books = {
       estimated: number;
       projected: number;
       sold?: string;
+      trade_basis?: number;
       actual?: number;
       investment?: number;
       selling?: number;
@@ -242,6 +247,31 @@ export function Accounting({
             exclude unpaid costs and trade values.
           </p>
           {pair("Paid inventory", balances["Vehicle inventory"] || 0)}
+          <details>
+            <summary>
+              Trade inventory through {asOf} ·{" "}
+              {usd(balances["Trade inventory"] || 0)}
+            </summary>
+            <p>
+              Enter each received trade in Inventory with its recorded value as
+              purchase price. Skip the inventory purchase cash payment. Only
+              record additional cash costs.
+            </p>
+            {Object.entries(books.trades)
+              .filter(([, t]) => t.received <= asOf)
+              .map(([id, t]) => (
+                <p key={id}>
+                  {t.vin} · {usd(t.value)} ·{" "}
+                  {t.resale && deals[t.resale].day <= asOf
+                    ? "Resold"
+                    : stock.some(
+                          ([, v]) => v.vin === t.vin && v.acquired <= asOf,
+                        )
+                      ? "In inventory"
+                      : "Awaiting intake"}
+                </p>
+              ))}
+          </details>
           {onHand.map(([id, v]) => (
             <details key={id}>
               <summary>
@@ -277,6 +307,9 @@ export function Accounting({
                 {v.vin} · Sold {v.sold} · {usd(v.actual!)}
               </summary>
               {pair("Paid before sale", v.paid)}
+              {v.trade_basis
+                ? pair("Received trade value", v.trade_basis)
+                : null}
               {pair("Verified investment", v.investment!)}
               {pair("Selling expenses", v.selling!)}
               {pair("Projected gross profit", v.projected)}
@@ -487,7 +520,8 @@ export function Accounting({
             <summary>Balance sheet · {asOf}</summary>
             <p>
               All recorded balances through this date, including entries before
-              the period. Trade inventory requires separate tracking on resale.
+              the period. Resale of a previously received trade clears its
+              recorded value against verified investment.
             </p>
             {assets.map((k) => pair(k, balances[k] || 0))}
             {pair("Total assets", balance(assets))}

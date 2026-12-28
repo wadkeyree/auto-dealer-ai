@@ -19,6 +19,10 @@ GRANT dealer_runtime TO dealer_app;
 CREATE DATABASE restored;
 SELECT set_config('app.subject','drill:owner',false);
 SELECT new_dealer('Restore fixture');
+INSERT INTO cash_entries(dealer_id,id,day,category,cents,memo)
+SELECT id,gen_random_uuid(),current_date,'Rent',12500,'Fixture payment' FROM dealerships;
+INSERT INTO bank_lines(dealer_id,reference,day,description,cents,entry_id)
+SELECT dealer_id,'restore-test',day,'Fixture statement',-12500,id FROM cash_entries;
 SQL
 docker exec "$container" pg_dump -Fc -U postgres postgres |
   docker exec -i "$container" pg_restore --exit-on-error -U postgres -d restored
@@ -41,5 +45,27 @@ unset MIGRATION_DATABASE_URL
 export DATABASE_URL="postgresql+psycopg://dealer_app:$POSTGRES_PASSWORD@127.0.0.1:$port/restored"
 export ENVIRONMENT=production AUTH_ISSUER=https://issuer.example/ AUTH_AUDIENCE=drill
 export LOCAL_DEMO_TOKEN= DAILY_AI_CALLS=0 DAILY_MARKET_CHECKS=0 REDIS_URL=redis://127.0.0.1:6379/0
-.venv/bin/python -c "from app.serve import app; from app.production import ready; assert ready()['status']=='ready'"
+.venv/bin/python - <<'PYTHON'
+from uuid import uuid4
+from fastapi.testclient import TestClient
+from app.serve import app
+from app.auth import identity
+
+client = TestClient(app)
+ready = client.get("/ready")
+assert ready.status_code == 200 and ready.headers["X-Request-ID"]
+assert client.get("/api/v1/dealerships").status_code == 401
+app.dependency_overrides[identity] = lambda: "drill:owner"
+dealer, = client.get("/api/v1/dealerships").json()
+base = "/api/v1/dealerships/"+dealer["id"]
+report = client.get(base+"/accounting").json()
+assert report["entries"][0]["lines"]["Cash"] == -12500
+assert report["bank"][0]["entry_id"] == report["entries"][0]["id"]
+for route in ("operations", "titles", "catalog", "team", "usage", "compliance", "inventory", "crm", "sales"):
+    assert client.get(base+"/"+route).status_code==200, route
+data = dict(id=str(uuid4()),category="Utilities",day=report["today"],memo="Drill",cents=100)
+assert client.post(base+"/accounting",json=data).status_code==200
+app.dependency_overrides[identity] = lambda: "drill:other"
+assert client.get(base+"/accounting").status_code==404
+PYTHON
 echo "Synthetic restore, restricted-role isolation and runtime readiness passed."

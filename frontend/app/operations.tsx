@@ -1,3 +1,4 @@
+import { Compliance } from "./compliance";
 import { useEffect, useState } from "react";
 type Queue = {
   enabled: string[];
@@ -93,6 +94,7 @@ export function Operations({
         </button>
         <p role="status">{notice}</p>
       </section>
+      <Compliance path={path} api={api} lock={lock} busy={busy} />
       {report && (
         <>
           <div className="desk">

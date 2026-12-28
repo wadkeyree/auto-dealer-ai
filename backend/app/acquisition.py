@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 from app.modules.valuation import Market, value_market
 from app.auth import identity
-from app.database import Settings, engine
+from app.database import provider_config, Settings, engine
 from app.modules.pricing import PriceRequest, get_check, predict
 from fastapi.responses import JSONResponse, Response
 from app.modules.inventory import Action, list_stock, record
@@ -208,7 +208,7 @@ def acquire(dealer_id: UUID, evaluation_id: UUID, db=Depends(session)):
 
 @router.post("/dealerships/{dealer_id}/price-check")
 def price_check(dealer_id: UUID, request: PriceRequest, db=Depends(session)):
-    config = Settings()
+    config = provider_config(db,dealer_id)
     if not db.scalar(text("SELECT 1 FROM memberships WHERE dealer_id=:d AND access!='viewer'"),
                      {"d": dealer_id}):
         raise HTTPException(403, "Buyer access required")

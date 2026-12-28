@@ -43,6 +43,7 @@ with engine().begin() as db:
         """),dict(d=uid,vin=unit.vin,inputs=unit.model_dump_json(),result=json.dumps(calculate(unit))))
     db.execute(text("INSERT INTO dealerships VALUES (:d,'Browser fixture')"), {"d":dealer})
     db.execute(text("INSERT INTO memberships VALUES (:d,'local:demo','owner')"), {"d":dealer})
+    db.execute(text("INSERT INTO memberships VALUES (:d,'fixture:staff','viewer')"), {"d":dealer})
 try:
     services = [
         (8193, [sys.executable, "-m", "uvicorn", "app.main:app","--port","8193","--log-level","warning"], None),

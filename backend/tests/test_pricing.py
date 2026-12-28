@@ -76,3 +76,28 @@ def test_price_check_and_review(monkeypatch):
             for table in ("activity","evaluations","vehicles","memberships","dealerships"):
                 key = "id" if table=="dealerships" else "dealer_id"
                 db.execute(text(f"DELETE FROM {table} WHERE {key} IN (:a,:b)"),{"a":a,"b":b})
+
+
+@pytest.mark.skipif(not os.getenv("TEST_POSTGRES"), reason="requires migrated local database")
+def test_usage(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT","local")
+    monkeypatch.setenv("DAILY_AI_CALLS","0")
+    monkeypatch.setenv("MARKETCHECK_API_KEY","fixture")
+    monkeypatch.setenv("DAILY_MARKET_CHECKS","5")
+    subject=str(uuid4())
+    app.dependency_overrides[identity]=lambda:subject
+    c=TestClient(app)
+    d=c.post("/api/v1/dealerships",json={"name":"Test limits"}).json()["id"]
+    base="/api/v1/dealerships/"+d
+    try:
+        data=dict(version=0,ai=None,market=0)
+        assert c.post(base+"/usage",json=dict(data,market=6)).status_code==422
+        assert c.post(base+"/usage",json=data).json()["limits"]["market"]==0
+        assert c.post(base+"/usage",json=data).status_code==409
+        assert c.post(base+"/price-check",json=vehicle).status_code==503
+    finally:
+        app.dependency_overrides.clear()
+        with engine().begin() as db:
+            for table in ("activity","memberships","dealerships"):
+                key="id" if table=="dealerships" else "dealer_id"
+                db.execute(text(f"DELETE FROM {table} WHERE {key}=:d"),dict(d=d))

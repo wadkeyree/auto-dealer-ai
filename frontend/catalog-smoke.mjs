@@ -40,11 +40,18 @@ export async function catalogChecks(page) {
   await site.getByLabel("Question").fill("Can I schedule a visit?");
   await site.getByRole("button", { name: "Send inquiry" }).click();
   await site.getByText("Inquiry received by the dealership.").waitFor();
+  await site.reload();
+  await site.getByText("Ask about this vehicle").click();
+  await site.getByLabel("Your name").fill("Second visitor");
+  await site.getByLabel("Your email").fill("second@example.org");
+  await site.getByLabel("Question").fill("Can you confirm availability?");
+  await site.getByRole("button", { name: "Send inquiry" }).click();
+  await site.getByText("Inquiry received by the dealership.").waitFor();
   await site.close();
   await click("Refresh showroom");
   await page.getByText(/Showroom visitor/).click();
   yes();
   await click("Dismiss inquiry");
-  await page.getByText(/Website inquiries · 0/).waitFor();
+  await page.getByText(/Website inquiries · 1/).waitFor();
   console.log("Public showroom and inquiry checks passed");
 }

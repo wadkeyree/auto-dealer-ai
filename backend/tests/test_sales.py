@@ -110,6 +110,25 @@ def test_sale(unit):
     assert c.post(undo).json()["deals"][sale["id"]]["remaining"]["Sale receipts pending"]==2218750
     assert c.post(undo).status_code==409
     assert c.post(books+"/"+sale["id"]+"/reverse").status_code==409
+    incoming = c.post(base+"/evaluations", json=dict(vin=data["trade_vin"],title="clean",purchase=480000,
+        auction_fees=0,transport=0,repairs=0,other=0,selling=0,resale=800000,target_profit=100000)).json()
+    v=incoming["vehicle_id"]
+    assert c.post(base+"/inventory/"+incoming["id"]).status_code==201
+    assert c.post(books,json=dict(cost,id=str(uuid4()),vehicle_id=v)).status_code==409
+    work=base+"/inventory/"+v+"/work"
+    assert c.post(work,json=dict(kind="inspection",revision=0,inspector="Shop",note="OK",outcome="pass")).status_code==201
+    assert c.post(work,json=dict(kind="ready",revision=1)).status_code==201
+    buyer=c.post(base+"/crm/leads",json=dict(customer=dict(name="Trade buyer",phone="5125550222"),
+                 source="Phone",vehicle_id=v)).json()["selected"]
+    resale=dict(data,vehicle_id=v,lead_id=buyer,trade_vin="",trade_description="",allowance=0,payoff=0,
+                trade_value=0,investment=500000)
+    target=c.post(sales,json=resale).json()["orders"][0]["id"]
+    assert act(sales+"/"+target,"complete").status_code==200
+    after=c.get(books).json()
+    assert after["trades"][sale["id"]]["resale"]==target
+    assert after["deals"][target]["remaining"]["Deal costs due"]==60000
+    assert sum(e["lines"].get("Trade inventory",0) for e in after["entries"])==0
+    assert all(sum(e["lines"].values())==0 for e in after["entries"])
     app.dependency_overrides[identity]=lambda:who
     assert c.get(books).status_code==403
     assert c.post(books,json=payment).status_code==403

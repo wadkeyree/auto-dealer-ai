@@ -149,6 +149,22 @@ def test_team(monkeypatch):
         assert "rebuild" in result["checks"][-1]
         with engine().begin() as db:
             assert db.scalar(text("SELECT count(*) FROM activity WHERE dealer_id=:d"), {"d":dealer}) == 4
+        team=path+"/team"
+        assert client.get(team).status_code==403
+        app.dependency_overrides[identity]=lambda:owner
+        who=client.get(team).json()["staff"][0]
+        change=dict(person=who["person"],prior="buyer",requested="viewer")
+        assert client.post(team+"/access",json=change).json()["staff"][0]["permission"]=="viewer"
+        assert client.post(team+"/access",json=change).status_code==409
+        app.dependency_overrides[identity]=lambda:"buyer:"+owner
+        assert client.post(path+"/review",json=data).status_code==403
+        app.dependency_overrides[identity]=lambda:owner
+        assert client.post(team+"/access",json=dict(change,prior="viewer",requested="remove")).status_code==200
+        invite=client.post(path+"/invite?access=buyer").json()
+        assert client.post(team+"/revoke/"+invite["code"]).status_code==200
+        app.dependency_overrides[identity]=lambda:"buyer:"+owner
+        assert client.post("/api/v1/join",json=invite).status_code==404
+        assert client.get("/api/v1/dealerships").json()==[]
     finally:
         app.dependency_overrides.clear()
         with engine().begin() as db:

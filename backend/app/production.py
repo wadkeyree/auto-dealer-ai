@@ -41,7 +41,7 @@ def dependencies():
         for table in ("memberships", "inventory", "deals", "cash_entries", "bank_lines",
                       "showroom", "inquiries", "customers", "vehicle_assets", "title_reviews",
                       "dealerships", "leads", "lead_events", "activity", "evaluations", "vehicles",
-                      "dealer_terms", "vehicle_work", "listing_drafts", "price_checks", "operation_rules"):
+                      "dealer_terms", "vehicle_work", "listing_drafts", "price_checks", "operation_rules", "invitations", "provider_limits", "trade_resales", "obligations"):
             if not db.scalar(text("SELECT row_security_active(CAST(:name AS regclass))"),dict(name=table)):
                 raise RuntimeError("Missing tenant isolation")
     with Redis.from_url(config.redis_url, socket_connect_timeout=2, socket_timeout=2) as cache:

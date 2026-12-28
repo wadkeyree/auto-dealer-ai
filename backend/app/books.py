@@ -38,16 +38,28 @@ def owner(context):
     return db, dealer
 
 
-def sale_lines(snapshot, paid):
+def received_trade(db, dealer, vin):
+    rows=db.execute(text("""
+        SELECT d.id,(d.snapshot->'order'->>'trade_value')::bigint AS basis
+        FROM deals d WHERE d.dealer_id=:d AND d.status='Completed'
+          AND d.snapshot->'order'->>'trade_vin'=:vin
+          AND NOT EXISTS (SELECT FROM trade_resales r WHERE r.purchase_id=d.id)
+    """),dict(d=dealer,vin=vin)).all()
+    if len(rows)>1:
+        raise HTTPException(409,"Multiple unlinked trades for this VIN. Review the prior orders.")
+    return rows[0] if rows else None
+
+
+def sale_lines(snapshot, paid, basis=0):
     o, t = snapshot["order"], snapshot["totals"]
     return {
         "Sale receipts pending": t["balance"] + o["down"],
-        "Trade inventory": o["trade_value"],
+        "Trade inventory": o["trade_value"] - basis,
         "Vehicle sales": -o["price"], "Document fees": -o["doc_fee"],
         "Trade adjustment": o["allowance"] - o["trade_value"],
         "Sales tax due": -t["tax"], "Government fees due": -o["government"],
         "Trade payoff due": -o["payoff"], "Vehicle cost": o["investment"],
-        "Selling cost": o["selling"], "Deal costs due": paid - o["investment"] - o["selling"],
+        "Selling cost": o["selling"], "Deal costs due": paid + basis - o["investment"] - o["selling"],
         "Vehicle inventory": -paid,
     }
 
@@ -72,15 +84,24 @@ def journal(db, dealer):
     entries = []
     deals = {}
     vehicles = assets(db, dealer)
+    trades = {}
     for row in db.execute(text("""
-        SELECT id, vehicle_id, snapshot, (changed_at AT TIME ZONE 'UTC')::date AS day
+        SELECT id, vehicle_id, snapshot,
+        (SELECT r.sale_id FROM trade_resales r WHERE r.purchase_id=deals.id) AS resale,
+        COALESCE((SELECT (p.snapshot->'order'->>'trade_value')::bigint
+                  FROM trade_resales r JOIN deals p ON p.id=r.purchase_id
+                  WHERE r.sale_id=deals.id),0) AS basis, (changed_at AT TIME ZONE 'UTC')::date AS day
         FROM deals WHERE dealer_id=:d AND status='Completed' ORDER BY changed_at,id
     """), {"d": dealer}).mappings():
         unit = vehicles[str(row.vehicle_id)]
         order = row.snapshot["order"]
         unit.update(sold=row.day, actual=row.snapshot["totals"]["profit"],
                     investment=order["investment"], selling=order["selling"])
-        lines = sale_lines(row.snapshot, unit["paid"])
+        unit["trade_basis"]=row.basis
+        if order["trade_vin"]:
+            trades[str(row.id)] = dict(vin=order["trade_vin"], value=order["trade_value"],
+                                        received=row.day, resale=row.resale)
+        lines = sale_lines(row.snapshot, unit["paid"], row.basis)
         deals[row.id] = dict(day=row.day, vin=row.snapshot["vin"], price=order["price"],
                              allowance=order["allowance"], taxable=row.snapshot["totals"]["taxable"],
                              tax=row.snapshot["totals"]["tax"], remaining={
@@ -103,7 +124,7 @@ def journal(db, dealer):
         SELECT id,day,reference,description,cents,entry_id FROM bank_lines
         WHERE dealer_id=:d ORDER BY day DESC, reference
     """), {"d": dealer}).mappings().all()
-    return dict(bank=bank, vehicles=vehicles, inventory_categories=INVENTORY, entries=entries, deals={str(k): v for k, v in deals.items()},
+    return dict(trades=trades, bank=bank, vehicles=vehicles, inventory_categories=INVENTORY, entries=entries, deals={str(k): v for k, v in deals.items()},
                 income=INCOME, expenses=EXPENSE, directions=DIRECTION,
                 settlements=list(SETTLEMENTS), today=datetime.now(timezone.utc).date())
 
@@ -123,7 +144,10 @@ def post(data: Posting, context=Depends(crm.writer)):
         unit = report["vehicles"].get(str(data.vehicle_id))
         if not unit or unit.get("sold") or data.deal_id or data.day < unit["acquired"]:
             raise HTTPException(409, "Choose an unsold vehicle and a date on or after intake.")
-        if unit["paid"] + data.cents > 10**11:
+        trade=received_trade(db,dealer,unit["vin"])
+        if trade and data.category=="Inventory purchase":
+            raise HTTPException(409,"Trade value is already recorded. Enter only additional fees or repairs.")
+        if unit["paid"] + data.cents + (trade.basis if trade else 0) > 10**11:
             raise HTTPException(422, "Vehicle payments exceed the maximum sale investment.")
     elif data.vehicle_id:
         raise HTTPException(422, "Use an inventory category for a vehicle payment.")

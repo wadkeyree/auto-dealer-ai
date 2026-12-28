@@ -25,4 +25,17 @@ class Settings(BaseSettings):
 
 @lru_cache
 def engine():
-    return create_engine(Settings().database_url, pool_pre_ping=True)
+    return create_engine(Settings().database_url, pool_pre_ping=True, hide_parameters=True)
+
+
+def provider_config(db, dealer):
+    from sqlalchemy import text
+    config = Settings()
+    caps = db.execute(text("SELECT ai,market FROM provider_limits WHERE dealer_id=:d"),
+                      {"d":dealer}).first()
+    if caps:
+        if caps.ai is not None:
+            config.daily_ai_calls=min(config.daily_ai_calls,caps.ai)
+        if caps.market is not None:
+            config.daily_market_checks=min(config.daily_market_checks,caps.market)
+    return config

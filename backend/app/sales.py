@@ -154,8 +154,15 @@ def transition(deal_id:UUID,change:Change,context=Depends(crm.writer)):
             raise HTTPException(409,"Complete vehicle sign-off before reserving or selling.")
         if target=="Completed":
             paid = books.assets(db, d)[str(row.vehicle_id)]["paid"]
-            if paid > row.snapshot["order"]["investment"]:
-                raise HTTPException(409, "Inventory payments exceed verified investment. "
+            trade=books.received_trade(db,d,row.snapshot["vin"])
+            incoming=row.snapshot["order"]["trade_vin"]
+            if incoming and (books.received_trade(db,d,incoming) or db.scalar(text("""
+                SELECT 1 FROM inventory i JOIN evaluations e ON i.evaluation_id=e.id
+                WHERE i.dealer_id=:d AND e.inputs->>'vin'=:vin
+            """),dict(d=d,vin=incoming))):
+                raise HTTPException(409,"Trade VIN already in the dealership records. Review the prior intake.")
+            if paid + (trade.basis if trade else 0) > row.snapshot["order"]["investment"]:
+                raise HTTPException(409, "Inventory payments plus trade basis exceed verified investment. "
                                     "Review Accounting or recreate the order with the full cost.")
             version=db.scalar(text("SELECT version FROM leads WHERE dealer_id=:d AND id=:l"),
                               dict(d=d,l=row.lead_id))
@@ -167,6 +174,10 @@ def transition(deal_id:UUID,change:Change,context=Depends(crm.writer)):
             """),dict(params,v=row.vehicle_id,l=row.lead_id))
     db.execute(text("UPDATE deals SET status=:status,changed_at=now() WHERE dealer_id=:d AND id=:id"),
                dict(params,status=target))
+    if target=="Completed" and trade:
+        db.execute(text("""
+            INSERT INTO trade_resales(dealer_id,purchase_id,sale_id) VALUES(:d,:p,:s)
+        """),dict(d=d,p=trade.id,s=deal_id))
     crm.activity(db,d,"deal "+target,deal=deal_id)
     return sales(context)
 

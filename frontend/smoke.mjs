@@ -94,6 +94,42 @@ try {
     await page.getByPlaceholder("Enter or decode").inputValue(),
     /Accord/i,
   );
+  await click(/^Opportunities$/);
+  const template = page.waitForEvent("download");
+  await page.getByText("Download CSV template").click();
+  const head = await (
+    await import("node:fs/promises")
+  ).readFile(await (await template).path(), "utf8");
+  const csv = page.getByLabel("Opportunity CSV");
+  async function rank(content) {
+    await csv.setInputFiles({
+      name: "lots.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(content),
+    });
+    await click("Rank opportunities");
+  }
+  await rank("invalid");
+  await page.getByText(/Use the exact header/).waitFor();
+  await rank(
+    head +
+      "1HGCM82633A004352,Car one,clean,10000,500,150,2000,50,100,15000,1000,500\n5YJ3E1EA7KF317000,Car two,salvage,9000,200,200,1000,50,100,15000,1000,500",
+  );
+  await page.getByText("2 of 2 vehicles").waitFor();
+  assert(
+    (await page.locator(".opportunities .item").first().innerText()).includes(
+      "Car two",
+    ),
+  );
+  await page.getByLabel("Title filter").selectOption("clean");
+  await page.getByLabel("Search opportunities").fill("Car two");
+  await page.getByText("0 of 2 vehicles").waitFor();
+  await page.getByLabel("Search opportunities").fill("1hg");
+  await click("Car one");
+  assert.equal(
+    await page.getByPlaceholder("Enter or decode").inputValue(),
+    "Car one",
+  );
   await click("Sample lots");
   await click("Honda Accord");
   await click("Calculate scenarios");
@@ -355,6 +391,25 @@ try {
   await page.getByText(/Single-use invitation/).waitFor();
   await click("Team");
   await click("Team");
+  await page.getByText("Manage staff and invitations").click();
+  await click("Refresh team");
+  await page.getByText("Team refreshed.").waitFor();
+  for (const label of [
+    "Make buyer",
+    "Make viewer",
+    "Remove access",
+    "Revoke invitation",
+  ]) {
+    page.once("dialog", (d) => d.accept());
+    await click(label);
+    const next = {
+      "Make buyer": "Make viewer",
+      "Make viewer": "Make buyer",
+      "Remove access": "Staff · 0",
+      "Revoke invitation": "Pending invitations · 0",
+    };
+    await page.getByText(next[label], { exact: true }).waitFor();
+  }
   await click("Invite viewer");
   const message = page.getByText(/Single-use invitation/);
   const code = (await message.innerText()).split(" ").pop();
@@ -444,6 +499,20 @@ try {
     assert.equal(
       await page.getByRole("button", { name: "Accounting" }).count(),
       0,
+    );
+    for (const name of ["Operations", "Showroom"])
+      assert.equal(
+        await page.getByRole("button", { name, exact: true }).count(),
+        0,
+      );
+    await click("Titles");
+    await page
+      .getByText(/In stock/)
+      .first()
+      .waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Upload title PDF" }).count(),
+      role === "VIEWER" ? 0 : 1,
     );
     await click(/^Sales$/);
     await page.getByText("No matching deals.").waitFor();
@@ -565,6 +634,30 @@ try {
   await accountingChecks(page);
   await titleChecks(page, pdf);
   await operationsChecks(page, reverse);
+  await click(/^Showroom$/);
+  await page.getByText(/Second visitor/).click();
+  await click("Create website lead");
+  await page.getByText(/Website inquiries · 0/).waitFor();
+  await click(/^CRM$/);
+  await page.getByRole("button", { name: /Second visitor/ }).click();
+  await page
+    .getByText("Can you confirm availability?", { exact: true })
+    .waitFor();
+
+  await click("Settings");
+  await page.getByText("Provider usage and limits").click();
+  await click("Refresh usage");
+  await page.getByText("Usage refreshed.").waitFor();
+  const ai = page.getByLabel("Daily AI limit");
+  await ai.fill("999999");
+  assert(await ai.evaluate((n) => n.validity.rangeOverflow));
+  await ai.fill("0");
+  await page.getByLabel("Daily market lookup limit").fill("0");
+  await click("Save usage limits");
+  await page.getByText("Usage limits saved.").waitFor();
+  await click("Refresh usage");
+  await page.getByText("Usage refreshed.").waitFor();
+  assert.equal(await ai.inputValue(), "0");
   assert.deepEqual(errors, []);
   await click("Sign out");
   await page.getByLabel("Demo token").waitFor();

@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
@@ -13,7 +13,7 @@ from app.acquisition import session
 from app.auth import identity
 from app.modules.advisor import assess
 from app.modules.pricing import get_check
-from app.database import Settings
+from app.database import provider_config
 from app.modules.profit import Evaluation, calculate
 from app.modules.providers import SampleAuction, SampleHistory, decode
 
@@ -87,7 +87,7 @@ def assistant(config, dealer_id, facts, prompt=None, *, photo=None):
         return "disabled", None, {}
     try:
         cache = redis.Redis.from_url(config.redis_url, socket_timeout=2, socket_connect_timeout=2)
-        key = f"review:{dealer_id}:{date.today()}"
+        key = f"review:{dealer_id}:{datetime.now(timezone.utc).date()}"
         count, _ = cache.pipeline().incr(key).expire(key, 172800).execute()
         if count > config.daily_ai_calls:
             return "daily limit reached", None, {}
@@ -132,7 +132,7 @@ def review(dealer_id: UUID, data: Evaluation, db=Depends(session)):
         checks.append("The conservative case projects a loss.")
     if not facts["target_met"]:
         checks.append("The expected case misses your target.")
-    config = Settings()
+    config = provider_config(db,dealer_id)
     state, advice, usage = assistant(config, dealer_id, facts)
     db.execute(text("INSERT INTO activity(dealer_id,event,metadata) VALUES(:d,'review',CAST(:m AS jsonb))"),
                {"d": dealer_id, "m": json.dumps(dict(status=state, model=config.openai_model, usage=usage, facts=facts))})

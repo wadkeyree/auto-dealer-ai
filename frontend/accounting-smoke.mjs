@@ -23,6 +23,13 @@ export async function accountingChecks(page) {
   await check("Net income", "$4,000.00");
   await check("Paid inventory", "$0.00");
   await area.locator("summary").filter({ hasText: "Sold" }).click();
+  await area
+    .locator("summary")
+    .filter({ hasText: "Trade inventory through" })
+    .click();
+  await area
+    .getByText("5YJ3E1EA7KF317000 · $4,800.00 · Awaiting intake")
+    .waitFor();
   await check("Paid before sale", "$1,000.00");
   await check("Actual gross profit", "$4,000.00");
   await area.locator("summary").filter({ hasText: "Balance sheet" }).click();

@@ -23,7 +23,10 @@ import {
 
 import { Accounting } from "./accounting";
 import { CatalogDesk } from "./catalog";
+import { UsagePanel } from "./usage";
+import { ManageTeam } from "./team";
 import { Titles } from "./titles";
+import { Opportunities } from "./opportunities";
 import { Operations } from "./operations";
 import { ListChecks, ScrollText, Store, BookOpen } from "lucide-react";
 import { Sales } from "./sales";
@@ -47,7 +50,7 @@ const labels = {
 };
 type Key = keyof typeof labels;
 const keys = Object.keys(labels) as Key[];
-type Inputs = Record<Key, number> & {
+export type Inputs = Record<Key, number> & {
   price_check_id?: string | null;
   market?: Market | null;
   vin: string;
@@ -340,6 +343,13 @@ function Workspace({
                 ))}
               </div>
             )}
+            {dealer?.access === "owner" && (
+              <ManageTeam
+                key={id + message}
+                path={"/dealerships/" + id + "/team"}
+                api={api}
+              />
+            )}
           </section>
         )}
         {dealer && <Desk key={id} api={api} dealer={dealer} />}
@@ -520,6 +530,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
     "Analyze",
     "Vehicle intelligence",
     "Market value",
+    "Opportunities",
     "Sample lots",
     "Saved",
     "Compare",
@@ -538,6 +549,7 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
     Calculator,
     ScanLine,
     ChartNoAxesCombined,
+    ListChecks,
     CarFront,
     History,
     Columns2,
@@ -756,6 +768,9 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
               </fieldset>
             </form>
           )}
+          {dealer.access === "owner" && (
+            <UsagePanel api={api} path={path + "/usage"} />
+          )}
         </section>
       ) : tab === "Dashboard" ? (
         <>
@@ -926,6 +941,14 @@ function Desk({ api, dealer }: { api: Api; dealer: Dealer }) {
             </div>
           ))}
         </section>
+      ) : tab === "Opportunities" ? (
+        <Opportunities
+          path={path}
+          api={api}
+          load={load}
+          busy={busy}
+          lock={lock}
+        />
       ) : tab === "Sample lots" ? (
         <section>
           <h2>Simulated auction listings</h2>

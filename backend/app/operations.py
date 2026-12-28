@@ -7,7 +7,7 @@ from pydantic import Field
 from sqlalchemy import text
 
 from app import bank, books, crm, titles, workflows
-from app.database import Settings
+from app.database import provider_config
 
 router = APIRouter(prefix="/api/v1/dealerships/{dealer_id}/operations")
 Rule = Literal["Sales", "Bank", "Titles"]
@@ -85,7 +85,7 @@ def queue(context=Depends(owner)):
         SELECT metadata->>'key' FROM activity WHERE dealer_id=:d AND event='operations dismissed'
     """),dict(d=d)))
     enabled=rules.enabled if rules else []
-    config=Settings()
+    config=provider_config(db,d)
     return dict(enabled=enabled,version=rules.version if rules else 0,history=history,
                 items=[p for p in proposals(context,enabled) if p["key"] not in rejected],
                 ai=bool(config.openai_model and config.openai_api_key and config.daily_ai_calls>0))
@@ -132,7 +132,7 @@ def brief(context=Depends(owner)):
     if not report["ai"] or not report["items"]:
         raise HTTPException(409,"No pending items or AI unavailable.")
     counts={r:sum(p["rule"]==r for p in report["items"]) for r in report["enabled"]}
-    state,answer,usage=workflows.assistant(Settings(),d,counts,
+    state,answer,usage=workflows.assistant(provider_config(db,d),d,counts,
         prompt="Summarize pending internal review counts for the dealership owner. Suggest a review order. No executions, advice about transactions or invented facts. Under 80 words.")
     audit(db,d,"brief",dict(status=state,usage=usage))
     return dict(text=answer or "Brief unavailable.",status=state)

@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: |
-          pip install -r requirements.txt
+          pip install -c constraints.txt -r requirements.txt
           alembic upgrade head
           python -m pytest -q
         working-directory: backend

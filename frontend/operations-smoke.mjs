@@ -41,5 +41,36 @@ export async function operationsChecks(page, reverse) {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
-  console.log("Owner operations passed");
+  await click("Refresh register");
+  await wait("Register refreshed.");
+  await page.getByText("Add reminder").click();
+  for (const outcome of ["Completed", "Canceled"]) {
+    const label = "Renewal " + outcome;
+    await page
+      .getByLabel("Reminder type")
+      .selectOption(outcome === "Completed" ? "Dealer license" : "Insurance");
+    await page.getByLabel("Jurisdiction").fill("Texas");
+    await page.getByLabel("Reminder description").fill(label);
+    await page.getByLabel("Responsible person").fill("Manager");
+    await page.getByLabel("Due date").fill("2025-05-01");
+    await click("Save reminder");
+    await page.getByText("2025-05-01 · " + label + " · Overdue").click();
+    await page.getByLabel("Resolution").selectOption(outcome);
+    await page
+      .getByLabel("Evidence reference or cancellation reason")
+      .fill("Reference " + outcome);
+    yes();
+    await click("Close reminder");
+    await wait("0 overdue · 0 due within 30 days");
+  }
+  await page.getByText("Closed reminders").click();
+  await wait("Reference Completed");
+  await wait("Reference Canceled");
+  await page.getByText(/Activity log · latest/).click();
+  await page.getByLabel("Filter activity").fill("reminder");
+  await page
+    .getByText(/reminder Completed/)
+    .first()
+    .waitFor();
+  console.log("Owner operations and compliance passed");
 }

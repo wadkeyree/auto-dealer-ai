@@ -366,7 +366,7 @@ journal. Verify the finalized costs in Sales before completing an order.
   Cash starts at zero and reflects only recorded movements.
 
 This is an internal sales and cash journal. It does not reconcile a bank
-feed or clear trade inventory on resale.
+feed automatically. Trade resale tracking requires migration 017.
 Keep external records for these items. No money moves or filings occur.
 
 ## Inventory assets and vehicle profit · migration 010
@@ -424,3 +424,41 @@ out of the runtime. Check /ready separately from /health. The local demo
 uses app.main. With Docker and local Redis available, run
 `./scripts/restore-drill.sh` to test a clean migration, synthetic backup,
 restore and restricted-role isolation in a disposable PostgreSQL 17 container.
+
+## Team access and usage · migrations 015–016
+
+Under **Team → Manage staff and invitations**, owners can promote a viewer
+to buyer, demote a buyer, remove staff access or revoke unused invitations.
+Changes apply to subsequent API requests. Owner transfer is unavailable.
+
+Under **Settings → Provider usage and limits**, owners can lower daily
+request caps. Enter zero to disable a service and clear the input to
+restore the platform default. AI uses Redis counters, market checks use
+committed lookup history. Token counts reflect usage returned with
+successful provider responses. These metrics are independent of invoicing.
+Keep provider-side billing limits enabled.
+
+## Received trades, compliance and opportunities
+
+**Accounting → Trade inventory** lists received vehicles. Enter an
+acquisition for the same VIN with the trade valuation as purchase price.
+Record only new payments for repairs and fees. On a new resale, the system
+credits the matching trade value and reduces costs payable. It rejects
+duplicate incoming VINs already in dealer inventory. Prior completed orders
+are unchanged. Historical resales require separate reconciliation.
+
+**Operations → Licenses and compliance reminders** tracks owner-entered
+dates across jurisdictions. Enter a person, review the overdue count and
+close each item with a reference or cancellation reason. Closed history
+and the latest 200 activity events are available on the same screen.
+Reporting deadlines are manual. Sales calculations remain Texas-specific.
+
+**Opportunities** accepts up to 250 dealer-authorized vehicle rows from
+the downloadable template. Enter complete fixed USD costs, including any
+holding and financing assumptions. Results rank conservative profit less
+reserve. Select one row to review and explicitly save in Analyze.
+
+## Production status
+
+See [launch status and staging runbook](docs/launch.md) for image builds,
+restore testing, deployment settings and outstanding release decisions.
